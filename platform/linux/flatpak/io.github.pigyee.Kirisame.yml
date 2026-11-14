@@ -1,0 +1,179 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Flatpak manifest for Kirisame (engine player + GTK4 game library).
+#
+# Local build:
+#   flatpak install flathub org.kde.Platform//6.9 org.kde.Sdk//6.9
+#   flatpak-builder --user --install --force-clean build-flatpak \
+#       platform/linux/flatpak/io.github.pigyee.Kirisame.yml
+#   flatpak run io.github.pigyee.Kirisame
+#
+# The KDE runtime ships GTK4 + libadwaita, but its FFmpeg is 5+; the engine
+# refuses libavcodec >= 59, so FFmpeg 4.4 is built privately as a module
+# (mirroring scripts/linux/build-ffmpeg4.sh).  Missing engine deps are also
+# built as modules; library deps are fetched by fetch-thirdparty.sh during the
+# kirisame build step (sha256-pinned, same as the CMake flow).
+app-id: io.github.pigyee.Kirisame
+runtime: org.kde.Platform
+runtime-version: "6.9"
+sdk: org.kde.Sdk
+command: kirisame-library
+finish-args:
+  - --share=ipc
+  - --socket=x11
+  - --socket=wayland
+  - --socket=pulseaudio
+  - --device=dri
+  - --share=network          # VNDB metadata + WebDAV cloud saves
+  - --filesystem=home        # games and save data live anywhere in $HOME
+  - --talk-name=org.freedesktop.Notifications
+  - --env=GTK_IM_MODULE=
+modules:
+  # --- GTK4 stack (org.kde.Platform ships GTK3 only) -----------------------
+  # libadwaita's release tarball ships pre-generated CSS, so sassc is not
+  # needed when building from the dist archive.
+  - name: gtk4
+    buildsystem: meson
+    config-opts:
+      - -Dintrospection=disabled
+      - -Dvulkan=disabled
+      - -Dmedia-gstreamer=disabled
+      - -Dbuild-demos=false
+      - -Dbuild-tests=false
+    sources:
+      - type: archive
+        url: https://download.gnome.org/sources/gtk/4.14/gtk-4.14.5.tar.xz
+        sha256: 5547f2b9f006b133993e070b87c17804e051efda3913feaca1108fa2be41e24d
+
+  - name: libadwaita
+    buildsystem: meson
+    config-opts:
+      - -Dintrospection=disabled
+      - -Dvapi=false
+      - -Dtests=false
+      - -Dexamples=false
+      - -Dgtk_doc=false
+    sources:
+      - type: archive
+        url: https://download.gnome.org/sources/libadwaita/1.5/libadwaita-1.5.0.tar.xz
+        sha256: fd92287df9bb95c963654fb6e70d3e082e2bcb37b147e0e3c905567167993783
+
+  # --- engine deps missing from org.kde.Sdk (audited 2026-11) ---------------
+  - name: lz4
+    buildsystem: cmake-ninja
+    subdir: build/cmake
+    config-opts:
+      - -DBUILD_SHARED_LIBS=ON
+      - -DLZ4_BUILD_CLI=OFF
+      - -DLZ4_BUILD_LEGACY_LZ4C=OFF
+    sources:
+      - type: archive
+        url: https://github.com/lz4/lz4/archive/refs/tags/v1.10.0.tar.gz
+        sha256: 537512904744b35e232912055ccf8ec66d768639ff3abe5788d90d792ec5f48b
+
+  - name: glew
+    buildsystem: cmake-ninja
+    subdir: build/cmake
+    config-opts:
+      - -DBUILD_UTILS=OFF
+      - -DCMAKE_INSTALL_LIBDIR=lib
+    # The Sdk has no libGLU and the engine does not use it; drop glew.pc's
+    # historical "Requires: glu" so pkg-config resolves glew.
+    post-install:
+      - sed -i '/^Requires:.*/d' /app/lib/pkgconfig/glew.pc
+    sources:
+      - type: archive
+        url: https://github.com/nigels-com/glew/releases/download/glew-2.3.0/glew-2.3.0.tgz
+        sha256: b261a06dfc8b970e0a1974488530e58dd2390acf68acb05b45235cd6fb17a086
+
+  - name: libjpeg-turbo
+    buildsystem: cmake-ninja
+    builddir: true
+    config-opts:
+      - -DWITH_TURBOJPEG=ON
+      - -DWITH_FUZZ=OFF
+    sources:
+      - type: archive
+        url: https://github.com/libjpeg-turbo/libjpeg-turbo/archive/refs/tags/3.1.0.tar.gz
+        sha256: 35fec2e1ddfb05ecf6d93e50bc57c1e54bc81c16d611ddf6eff73fff266d8285
+
+  - name: opencv
+    buildsystem: cmake-ninja
+    builddir: true
+    config-opts:
+      - -DBUILD_LIST=core,imgproc
+      - -DBUILD_SHARED_LIBS=ON
+      - -DWITH_ITT=OFF
+      - -DWITH_OPENCL=OFF
+      - -DWITH_IPP=OFF
+      - -DWITH_TBB=OFF
+      - -DWITH_EIGEN=OFF
+      - -DWITH_OPENEXR=OFF
+      - -DBUILD_TESTS=OFF
+      - -DBUILD_PERF_TESTS=OFF
+      - -DBUILD_EXAMPLES=OFF
+      - -DBUILD_opencv_apps=OFF
+      - -DBUILD_opencv_python3=OFF
+      - -DBUILD_opencv_python2=OFF
+      - -DBUILD_JPEG=OFF
+      - -DBUILD_PNG=OFF
+      - -DBUILD_ZLIB=OFF
+      - -DOPENCV_GENERATE_PKGCONFIG=ON
+    sources:
+      - type: archive
+        url: https://github.com/opencv/opencv/archive/refs/tags/4.11.0.tar.gz
+        sha256: 9a7c11f924eff5f8d8070e297b322ee68b9227e003fd600d4b8122198091665f
+
+  # Private FFmpeg 4.4.x (engine refuses libavcodec >= 59).
+  - name: ffmpeg4
+    buildsystem: autotools
+    builddir: true
+    config-opts:
+      - --disable-doc
+      - --disable-programs
+      - --disable-static
+      - --enable-shared
+      - --disable-network
+      - --disable-encoders
+      - --disable-muxers
+      - --enable-avcodec
+      - --enable-avformat
+      - --enable-avutil
+      - --enable-swscale
+      - --enable-swresample
+      - --enable-avfilter
+      - --disable-xlib
+      - --disable-libxcb
+      - --disable-sdl2
+      - --disable-vaapi
+      - --disable-vdpau
+    sources:
+      - type: git
+        url: https://git.ffmpeg.org/ffmpeg.git
+        tag: n4.4.5
+        commit: 9bcede27c26b2f7cd469ab6b5c8b9694c30cfca3
+
+  - name: kirisame
+    buildsystem: simple
+    build-commands:
+      # Third-party sources (cocos2d-x, blend2d, p7zip, unrar) are fetched and
+      # sha256-pinned here, before CMake configure requires them.
+      - bash scripts/linux/fetch-thirdparty.sh
+      # GLEW_NO_GLU: the Sdk has no GL/glu.h and the engine does not use GLU.
+      - cmake -B build-flat -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo
+              -DKR2_BUNDLE_FFMPEG=OFF -DCMAKE_INSTALL_PREFIX=/app
+              -DCMAKE_C_FLAGS=-DGLEW_NO_GLU -DCMAKE_CXX_FLAGS=-DGLEW_NO_GLU
+      - cmake --build build-flat
+      - cmake --install build-flat
+    sources:
+      - type: dir
+        path: ../../..
+        exclude:
+          - build-linux
+          - build-lib
+          - build-flat
+          - dist
+          - third_party
+          - .git
+    # NOTE: third_party is deliberately excluded from the checkout — the build
+    # step runs fetch-thirdparty.sh (sha256-pinned) with network access inside
+    # the build sandbox.

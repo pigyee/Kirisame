@@ -1,0 +1,8 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// Dummy KiriKiri game for unattended library-app testing.  It creates an
+// empty Window so the engine keeps running; the tester stops the process
+// from the library side (TJS Timer threads crash on this Linux port, so no
+// in-script auto-exit).
+Debug.message("kirisame library dummy game started");
+var dummyWindow = new Window();
+dummyWindow.visible = true;
