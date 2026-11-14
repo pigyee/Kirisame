@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Kirisame 游戏库
+Name[en_US]=Kirisame Library
+GenericName=Visual Novel Library
+Comment=以游戏库方式管理并启动 KiriKiri 视觉小说
+Comment[en_US]=Manage and play KiriKiri visual novels from a game library
+Exec=kirisame-library
+Icon=kirisame-library
+Terminal=false
+Categories=Game;GTK;
+StartupNotify=true

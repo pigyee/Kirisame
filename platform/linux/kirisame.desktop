@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Kirisame
+Comment=KiriKiri2/KiriKiriZ visual novel player (Linux build of Kirisame)
+Exec=kirisame %f
+Icon=kirisame
+Terminal=false
+Categories=Game;
+MimeType=inode/directory;
