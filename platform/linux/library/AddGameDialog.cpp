@@ -3,6 +3,7 @@
 
 #include "AppWindow.hpp"
 #include "CoverCache.hpp"
+#include "GameLauncher.hpp"
 #include "Http.hpp"
 #include "I18n.hpp"
 #include "MetaSource.hpp"
@@ -100,6 +101,13 @@ void AddGameDialog::show(AppWindow &win) {
   gtk_label_set_selectable(picked, TRUE);
   gtk_box_append(GTK_BOX(box), GTK_WIDGET(picked));
 
+  // Auto-detected engine for the picked path (KiriKiri for XP3 files, ONS for
+  // directories with nscript.dat & co).
+  GtkLabel *engineLbl = GTK_LABEL(gtk_label_new(nullptr));
+  gtk_label_set_xalign(engineLbl, 0.0f);
+  gtk_widget_add_css_class(GTK_WIDGET(engineLbl), "caption");
+  gtk_box_append(GTK_BOX(box), GTK_WIDGET(engineLbl));
+
   // The dialog remembers the picked path in its object data.
   g_object_set_data(G_OBJECT(dialog), "kr2lib-path", (gpointer) "");
   g_object_set_data(G_OBJECT(dialog), "kr2lib-picked", picked);
@@ -112,22 +120,39 @@ void AddGameDialog::show(AppWindow &win) {
     auto *lbl = static_cast<GtkLabel *>(
         g_object_get_data(G_OBJECT(dialog), "kr2lib-picked"));
     if (lbl) gtk_label_set_text(lbl, path && *path ? path : tr("add_none_selected"));
+    // Auto-detect the engine for the picked path and show it.
+    auto *eng = static_cast<GtkLabel *>(
+        g_object_get_data(G_OBJECT(dialog), "kr2lib-engine"));
+    if (eng) {
+      if (path && *path) {
+        gchar *txt = g_strdup_printf("%s: %s", tr("engine_label"),
+                                     GameLauncher::detectEngine(path) == GameEngine::kOns
+                                         ? tr("engine_ons")
+                                         : tr("engine_kiri"));
+        gtk_label_set_text(eng, txt);
+        g_free(txt);
+      } else {
+        gtk_label_set_text(eng, nullptr);
+      }
+    }
     g_free(path);
   });
   g_object_set_data_full(G_OBJECT(dialog), "kr2lib-set-path", setPathFn,
                          [](gpointer p) {
                            delete static_cast<std::function<void(gchar *)> *>(p);
                          });
+  g_object_set_data(G_OBJECT(dialog), "kr2lib-engine", engineLbl);
 
   connect(folderBtn, "clicked", [dialog]() {
     GtkFileDialog *fd = gtk_file_dialog_new();
     gtk_file_dialog_set_title(fd, tr("add_pick_folder"));
-    gtk_file_dialog_open(fd, nullptr, nullptr,
-                         +[](GObject *source, GAsyncResult *res, gpointer data) {
+    // select_folder: gtk_file_dialog_open cannot return directories at all.
+    gtk_file_dialog_select_folder(fd, nullptr, nullptr,
+                                  +[](GObject *source, GAsyncResult *res, gpointer data) {
                            auto *dlg = static_cast<AdwDialog *>(data);
                            GError *err = nullptr;
-                           GFile *file = gtk_file_dialog_open_finish(GTK_FILE_DIALOG(source),
-                                                                     res, &err);
+                           GFile *file = gtk_file_dialog_select_folder_finish(
+                               GTK_FILE_DIALOG(source), res, &err);
                            if (err) g_error_free(err);
                            if (!file) return;
                            gchar *path = g_file_get_path(file);
@@ -219,6 +244,7 @@ void AddGameDialog::show(AppWindow &win) {
     g.path = path;
     g.name = defaultNameFor(path);
     g.addedAt = g_get_real_time() / G_USEC_PER_SEC;
+    g.engine = static_cast<int>(GameLauncher::detectEngine(path));
     int w = 0, h = 0;
     Settings::instance().defaultWindowSize(w, h);
     g.winW = w;

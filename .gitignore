@@ -27,3 +27,4 @@ tests/linux/games/**/savedata/
 /third_party/bin/
 /.flatpak-builder/
 /build-flatpak/
+/third_party/onsyuri/

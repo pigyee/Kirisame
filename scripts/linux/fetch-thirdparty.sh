@@ -81,6 +81,16 @@ open(path, "w").write(s.replace(old, new, 1))
 PY
 fi
 
+# OnscripterYuri (GPL-2.0): ONScripter engine fork used by Kirisame for
+# ONS-engine games.  Built as the `onsyuri` executable by the root CMake.
+ONSYURI_SHA=c8d053c1af1e80900974ee184d645b1bdf03bc74
+if [ ! -f "$TP/onsyuri/CMakeLists.txt" ]; then
+  fetch "https://github.com/YuriSizuku/OnscripterYuri/archive/$ONSYURI_SHA.tar.gz" "$DL/onsyuri-$ONSYURI_SHA.tar.gz" "02c0f0afb452a78a033641ebba5f1301126e1440f1f7b04bc62e1e71f9094b04"
+  rm -rf "$TP/onsyuri" "$TP/onsyuri-$ONSYURI_SHA"
+  tar --no-same-owner -xzf "$DL/onsyuri-$ONSYURI_SHA.tar.gz" -C "$TP"
+  mv "$TP/OnscripterYuri-$ONSYURI_SHA" "$TP/onsyuri"
+fi
+
 if [ ! -f "$TP/7zip/C/7z.h" ]; then
   fetch "https://downloads.sourceforge.net/project/p7zip/p7zip/16.02/p7zip_16.02_src_all.tar.bz2" "$DL/p7zip_16.02_src_all.tar.bz2" "5eb20ac0e2944f6cb9c2d51dd6c4518941c185347d4089ea89087ffdd6e2341f" \
     || { rm -f "$DL/p7zip_16.02_src_all.tar.bz2.part"; fetch "https://master.dl.sourceforge.net/project/p7zip/p7zip/16.02/p7zip_16.02_src_all.tar.bz2" "$DL/p7zip_16.02_src_all.tar.bz2" "5eb20ac0e2944f6cb9c2d51dd6c4518941c185347d4089ea89087ffdd6e2341f"; }

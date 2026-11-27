@@ -23,7 +23,7 @@ std::string colText(sqlite3_stmt *st, int i) {
 const char *kGameColumns =
     "id,path,name,original_name,vndb_id,cover_path,description,rating,votecount,"
     "developer,released,length_minutes,tags_json,status,added_at,last_played,"
-    "total_seconds,win_w,win_h,fullscreen,save_patterns,cover_url";
+    "total_seconds,win_w,win_h,fullscreen,save_patterns,cover_url,engine";
 
 Game readGame(sqlite3_stmt *st) {
   const int64_t id = sqlite3_column_int64(st, 0);
@@ -48,6 +48,7 @@ Game readGame(sqlite3_stmt *st) {
   const int fullscreen = sqlite3_column_int(st, 19);
   const std::string savePatterns = colText(st, 20);
   const std::string coverUrl = colText(st, 21);
+  const int engine = sqlite3_column_int(st, 22);
   Game g;
   g.id = id;
   g.path = path;
@@ -71,6 +72,7 @@ Game readGame(sqlite3_stmt *st) {
   g.fullscreen = fullscreen;
   g.savePatterns = savePatterns;
   g.coverUrl = coverUrl;
+  g.engine = engine;
   return g;
 }
 
@@ -128,7 +130,8 @@ void Database::open(const std::string &path) {
       win_h INTEGER NOT NULL DEFAULT 720,
       fullscreen INTEGER NOT NULL DEFAULT 0,
       save_patterns TEXT NOT NULL DEFAULT '',
-      cover_url TEXT NOT NULL DEFAULT ''
+      cover_url TEXT NOT NULL DEFAULT '',
+      engine INTEGER NOT NULL DEFAULT -1
     );
     CREATE TABLE IF NOT EXISTS sessions (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -156,9 +159,13 @@ void Database::open(const std::string &path) {
   const std::string errmsg = err ? err : "";
   sqlite3_free(err);
   throwIf(rc != SQLITE_OK, db_, errmsg.empty() ? std::string("schema") : errmsg);
-  // Migration for DBs created before cover_url existed; "duplicate column"
-  // means the database is already current.
+  // Migration for DBs created before cover_url/engine existed; "duplicate
+  // column" means the database is already current.
   rc = sqlite3_exec(db_, "ALTER TABLE games ADD COLUMN cover_url TEXT NOT NULL DEFAULT ''",
+                    nullptr, nullptr, &err);
+  sqlite3_free(err);
+  err = nullptr;
+  rc = sqlite3_exec(db_, "ALTER TABLE games ADD COLUMN engine INTEGER NOT NULL DEFAULT -1",
                     nullptr, nullptr, &err);
   sqlite3_free(err);
   err = nullptr;
@@ -213,8 +220,8 @@ int64_t Database::addGame(const Game &g) {
   Stmt s(db_,
          "INSERT INTO games(path,name,original_name,vndb_id,cover_path,description,rating,"
          "votecount,developer,released,length_minutes,tags_json,status,added_at,last_played,"
-         "total_seconds,win_w,win_h,fullscreen,save_patterns,cover_url)"
-         " VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,0,0,0,0,0,?,?)");
+         "total_seconds,win_w,win_h,fullscreen,save_patterns,cover_url,engine)"
+         " VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,0,0,0,0,0,?,?,?)");
   sqlite3_bind_text(s.st, 1, g.path.c_str(), -1, SQLITE_TRANSIENT);
   sqlite3_bind_text(s.st, 2, g.name.c_str(), -1, SQLITE_TRANSIENT);
   sqlite3_bind_text(s.st, 3, g.originalName.c_str(), -1, SQLITE_TRANSIENT);
@@ -231,6 +238,7 @@ int64_t Database::addGame(const Game &g) {
   sqlite3_bind_int64(s.st, 14, g.addedAt);
   sqlite3_bind_text(s.st, 15, g.savePatterns.c_str(), -1, SQLITE_TRANSIENT);
   sqlite3_bind_text(s.st, 16, g.coverUrl.c_str(), -1, SQLITE_TRANSIENT);
+  sqlite3_bind_int(s.st, 17, g.engine);
   throwIf(sqlite3_step(s.st) != SQLITE_DONE, db_, "insert game");
   return sqlite3_last_insert_rowid(db_);
 }
@@ -240,8 +248,8 @@ void Database::updateGame(const Game &g) {
   Stmt s(db_,
          "UPDATE games SET path=?,name=?,original_name=?,vndb_id=?,cover_path=?,description=?,"
          "rating=?,votecount=?,developer=?,released=?,length_minutes=?,tags_json=?,status=?,"
-         "last_played=?,total_seconds=?,win_w=?,win_h=?,fullscreen=?,save_patterns=?,cover_url=?"
-         " WHERE id=?");
+         "last_played=?,total_seconds=?,win_w=?,win_h=?,fullscreen=?,save_patterns=?,cover_url=?,"
+         "engine=? WHERE id=?");
   sqlite3_bind_text(s.st, 1, g.path.c_str(), -1, SQLITE_TRANSIENT);
   sqlite3_bind_text(s.st, 2, g.name.c_str(), -1, SQLITE_TRANSIENT);
   sqlite3_bind_text(s.st, 3, g.originalName.c_str(), -1, SQLITE_TRANSIENT);
@@ -262,7 +270,8 @@ void Database::updateGame(const Game &g) {
   sqlite3_bind_int(s.st, 18, g.fullscreen);
   sqlite3_bind_text(s.st, 19, g.savePatterns.c_str(), -1, SQLITE_TRANSIENT);
   sqlite3_bind_text(s.st, 20, g.coverUrl.c_str(), -1, SQLITE_TRANSIENT);
-  sqlite3_bind_int64(s.st, 21, g.id);
+  sqlite3_bind_int(s.st, 21, g.engine);
+  sqlite3_bind_int64(s.st, 22, g.id);
   throwIf(sqlite3_step(s.st) != SQLITE_DONE, db_, "update game");
 }
 

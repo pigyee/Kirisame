@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 #include "BatchImportDialog.hpp"
 
+#include "GameLauncher.hpp"
 #include "Http.hpp"
 #include "I18n.hpp"
 #include "MetaSource.hpp"
@@ -233,6 +234,7 @@ void BatchImportDialog::show(AppWindow &win) {
       g.path = c->path;
       g.name = c->name;
       g.addedAt = g_get_real_time() / G_USEC_PER_SEC;
+      g.engine = static_cast<int>(GameLauncher::detectEngine(c->path));
       g.winW = w;
       g.winH = h;
       g.fullscreen = Settings::instance().getBool(keys::kDefaultFullscreen, false) ? 1 : 0;

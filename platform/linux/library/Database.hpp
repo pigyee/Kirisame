@@ -40,6 +40,9 @@ struct Game {
   int winW = 1280;
   int winH = 720;
   int fullscreen = 0;
+  // Engine used to launch this game: -1 auto-detect, 0 KiriKiri (krkr2),
+  // 1 ONS (onsyuri). Filled in when the game is added.
+  int engine = -1;
   std::string savePatterns; // comma/newline separated globs; empty = defaults
 };
 

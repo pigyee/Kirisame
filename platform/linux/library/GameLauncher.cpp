@@ -5,6 +5,8 @@
 #include <glib/gstdio.h>
 
 #include <cstdio>
+#include <dirent.h>
+#include <sys/stat.h>
 #include <unistd.h>
 #include <utility>
 
@@ -70,24 +72,90 @@ std::string GameLauncher::findPlayer() {
   return "";
 }
 
+std::string GameLauncher::findOnsyuri() {
+  if (const char *env = g_getenv("KIRISAME_ONSYURI")) {
+    if (*env && g_file_test(env, G_FILE_TEST_IS_EXECUTABLE)) return env;
+  }
+  const std::string dir = exeDir();
+  if (!dir.empty()) {
+    const std::string candidate = dir + "/onsyuri";
+    if (g_file_test(candidate.c_str(), G_FILE_TEST_IS_EXECUTABLE)) return candidate;
+  }
+  if (const gchar *path = g_find_program_in_path("onsyuri")) {
+    const std::string found = path;
+    g_free((gpointer)path);
+    return found;
+  }
+  return "";
+}
+
+GameEngine GameLauncher::detectEngine(const std::string &gamePath) {
+  // ONS games are directories containing nscript.dat / script.nss / arc.nsa
+  struct stat st{};
+  if (::stat(gamePath.c_str(), &st) == 0 && !S_ISDIR(st.st_mode))
+    return GameEngine::kKiri; // .xp3 and friends always run on the kiri engine
+  const std::string dir = gamePath;
+  DIR *d = opendir(dir.c_str());
+  if (!d) return GameEngine::kKiri;
+  struct dirent *ent;
+  bool ons = false;
+  while ((ent = readdir(d)) != nullptr) {
+    const std::string name = ent->d_name;
+    if (name == "nscript.dat" || name == "script.nss" || name == "arc.nsa" ||
+        name == "arc.sa" || name == "arc.sar" || name == "nscript.tjs") {
+      ons = true;
+      break;
+    }
+  }
+  closedir(d);
+  return ons ? GameEngine::kOns : GameEngine::kKiri;
+}
+
 bool GameLauncher::isRunning(GSubprocess *proc) {
   return proc && !g_subprocess_get_if_exited(proc) && !g_subprocess_get_if_signaled(proc);
 }
 
-GSubprocess *GameLauncher::launch(const std::string &playerPath, const std::string &gamePath,
-                                  int winW, int winH, bool fullscreen,
-                                  const std::function<void(bool)> &onExit, std::string *error) {
+GSubprocess *GameLauncher::launch(const std::string &playerPath, GameEngine engine,
+                                  const std::string &gamePath, int winW, int winH,
+                                  bool fullscreen, const std::function<void(bool)> &onExit,
+                                  std::string *error) {
   GPtrArray *argv = g_ptr_array_new_with_free_func(g_free);
   g_ptr_array_add(argv, g_strdup(playerPath.c_str()));
-  g_ptr_array_add(argv, g_strdup(gamePath.c_str()));
-  if (winW > 0 && winH > 0)
-    g_ptr_array_add(argv, g_strdup_printf("--size=%dx%d", winW, winH));
-  if (fullscreen) g_ptr_array_add(argv, g_strdup("--fullscreen"));
+  if (engine == GameEngine::kOns) {
+    g_ptr_array_add(argv, g_strdup("-r"));
+    g_ptr_array_add(argv, g_strdup(gamePath.c_str()));
+    if (winW > 0) {
+      g_ptr_array_add(argv, g_strdup("--width"));
+      g_ptr_array_add(argv, g_strdup_printf("%d", winW));
+    }
+    if (winH > 0) {
+      g_ptr_array_add(argv, g_strdup("--height"));
+      g_ptr_array_add(argv, g_strdup_printf("%d", winH));
+    }
+    if (fullscreen) g_ptr_array_add(argv, g_strdup("--fullscreen"));
+  } else {
+    g_ptr_array_add(argv, g_strdup(gamePath.c_str()));
+    if (winW > 0 && winH > 0)
+      g_ptr_array_add(argv, g_strdup_printf("--size=%dx%d", winW, winH));
+    if (fullscreen) g_ptr_array_add(argv, g_strdup("--fullscreen"));
+  }
   g_ptr_array_add(argv, nullptr);
 
   GError *err = nullptr;
-  GSubprocess *proc = g_subprocess_newv(reinterpret_cast<const gchar *const *>(argv->pdata),
-                                        G_SUBPROCESS_FLAGS_NONE, &err);
+  // ONS games run with the game directory as the working directory: onsyuri
+  // resolves default.ttf and the save files relative to the CWD, not to the
+  // -r root (init() exits 255 when the font is not found).
+  GSubprocess *proc = nullptr;
+  if (engine == GameEngine::kOns) {
+    GSubprocessLauncher *launcher = g_subprocess_launcher_new(G_SUBPROCESS_FLAGS_NONE);
+    g_subprocess_launcher_set_cwd(launcher, gamePath.c_str());
+    proc = g_subprocess_launcher_spawnv(
+        launcher, reinterpret_cast<const gchar *const *>(argv->pdata), &err);
+    g_object_unref(launcher);
+  } else {
+    proc = g_subprocess_newv(reinterpret_cast<const gchar *const *>(argv->pdata),
+                             G_SUBPROCESS_FLAGS_NONE, &err);
+  }
   g_ptr_array_unref(argv);
   if (!proc) {
     if (error) *error = err ? err->message : "g_subprocess_new failed";

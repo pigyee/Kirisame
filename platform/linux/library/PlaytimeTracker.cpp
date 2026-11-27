@@ -31,9 +31,13 @@ void PlaytimeTracker::launch(const Game &game,
     onMainThread([onResult]() { onResult(false, "already running"); });
     return;
   }
-  const std::string player = GameLauncher::findPlayer();
+  const GameEngine engine = game.engine >= 0 ? static_cast<GameEngine>(game.engine)
+                                             : GameLauncher::detectEngine(game.path);
+  const std::string player =
+      engine == GameEngine::kOns ? GameLauncher::findOnsyuri() : GameLauncher::findPlayer();
   if (player.empty()) {
-    onMainThread([onResult]() { onResult(false, "player-not-found"); });
+    const char *err = engine == GameEngine::kOns ? "onsyuri-not-found" : "player-not-found";
+    onMainThread([onResult, err]() { onResult(false, err); });
     return;
   }
   int w = game.winW, h = game.winH;
@@ -71,7 +75,7 @@ void PlaytimeTracker::launch(const Game &game,
   };
   auto *exitCtx = new std::function<void(bool)>(run.exitHandler);
   run.proc = GameLauncher::launch(
-      player, game.path, w, h, fullscreen,
+      player, engine, game.path, w, h, fullscreen,
       [this, exitCtx, gameId = game.id](bool ok) {
         auto handler = *exitCtx;
         delete exitCtx;

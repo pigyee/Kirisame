@@ -9,6 +9,10 @@
 
 - **游戏库**:封面网格、搜索、排序(最近游玩/添加时间/名称/评分/时长)、
   玩玩状态过滤(未开始/在玩/通关/搁置)
+- **双引擎**:添加游戏时自动识别 KiriKiri(xp3)与 ONS(目录含 `nscript.dat`、
+  `script.nss`、`arc.nsa` 等);ONS 游戏以捆绑的 `onsyuri`
+  (ONScripter-yuri,GPL-2.0)子进程启动,KiriKiri 游戏照旧走 `kirisame`。
+  引擎查找顺序:环境变量 `KIRISAME_ONSYURI` → 应用同目录 → `$PATH`
 - **VNDB 元数据**:添加游戏时按名称搜索 VNDB(api.vndb.org/kana),一键补全
   封面、双标题、介绍、评分、开发商、发售日、推定时长与标签;支持标题语言
   偏好与敏感封面隐藏;可选 API Token
@@ -75,6 +79,7 @@ deb / AppImage / Flatpak 三种产物都包含库应用:
 - GTK4 无法嵌入 GLFW/cocos 窗口(且 Wayland 下无 foreign-window 支持),
   所以库应用与引擎是两个进程;引擎侧零改动
 - 启动参数沿用引擎 CLI:`kirisame <game-dir|archive.xp3> [--size=WxH]
-  [--fullscreen]`(见 `platform/linux/LinuxMain.cpp`)
+  [--fullscreen]`(见 `platform/linux/LinuxMain.cpp`);ONS 游戏则为
+  `onsyuri -r <game-dir> [--width W --height H] [--fullscreen]`
 - 存档写在游戏目录内(引擎约定),云同步即按此目录的匹配范围上传
 - 源码:`platform/linux/library/`;打包:`scripts/linux/package-*.sh`

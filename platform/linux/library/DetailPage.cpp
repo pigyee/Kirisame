@@ -253,7 +253,8 @@ void DetailPage::reload() {
     PlaytimeTracker::instance().launch(
         *g, [this, id](bool ok, const std::string &error) {
           if (!ok) {
-            win_.toast(error == "player-not-found" ? tr("player_missing")
+            win_.toast(error == "player-not-found"     ? tr("player_missing")
+                                                  : error == "onsyuri-not-found" ? tr("ons_missing")
                                                    : g_strdup_printf(tr("launch_failed"),
                                                                      error.c_str()));
             return;
@@ -314,6 +315,9 @@ void DetailPage::reload() {
   } else {
     std::snprintf(ratingBuf, sizeof(ratingBuf), "-");
   }
+  gtk_box_append(GTK_BOX(right),
+                 makeInfoRow(tr("engine_label"),
+                             game.engine == 1 ? tr("engine_ons") : tr("engine_kiri")));
   gtk_box_append(GTK_BOX(right), makeInfoRow(tr("developer"),
                                              game.developer.empty() ? "-" : game.developer));
   gtk_box_append(GTK_BOX(right), makeInfoRow(tr("released"),

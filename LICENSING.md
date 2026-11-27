@@ -58,6 +58,7 @@ Kirisame 由三部分代码组成：从 Kirikiroid2 等上游项目继承的代�
 | [Kirikiroid2Yuri](https://github.com/YuriSizuku/Kirikiroid2Yuri) 恢复的上游文件 | `platform/linux/compat/xmmlib.h` | Risa/吉里吉里3 与 Ogg Vorbis 的 BSD 风格许可，见 [VORBIS-COPYING](platform/linux/compat/VORBIS-COPYING) |
 | 同上 | `platform/linux/compat/p7zip/` | LZMA SDK，Igor Pavlov，公有领域 |
 | [Noto Sans CJK](https://github.com/notofonts/noto-cjk)（Adobe） | `cocos/kr2/Resources/DroidSansFallback.ttf` | SIL OFL 1.1 |
+| [OnscripterYuri](https://github.com/YuriSizuku/OnscripterYuri)（YuriSizuku，基于 ONScripter） | `third_party/onsyuri/`（构建时拉取）、安装为独立的 `onsyuri` 可执行文件 | GPL-2.0，独立进程运行，与 Kirisame 主体不构成同一程序 |
 
 `DroidSansFallback.ttf` 实际上是未经修改的 Noto Sans CJK SC Regular，沿用这个文件名是为了兼容上游界面。字体不属于 AGPLv3 代码，作者信息和保留字体名称声明见 `cocos/kr2/Resources/licenses/`。
 
@@ -72,5 +73,6 @@ Kirisame 由三部分代码组成：从 Kirikiroid2 等上游项目继承的代�
 | UnRAR 6.0.7 | unRAR 许可 |
 | blend2d | Zlib |
 | FFmpeg 4.4.5（私有构建） | LGPL-2.1-or-later（未启用 GPL 组件）；使用发行版 FFmpeg 时以发行版为准 |
+| OnscripterYuri（ONS 引擎，GPL-2.0） | GPL-2.0；以独立可执行文件分发，作为单独程序被 Kirisame 启动 |
 
 游戏、第三方补丁和用户资源的许可由各自的权利人决定，Kirisame 不包含任何商业游戏。代码中保留的旧名称、上游项目地址、补丁库地址和旧配置文件名仅用于标明来源和兼容旧设置。

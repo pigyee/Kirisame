@@ -25,7 +25,8 @@ void onCardActivated(GtkFlowBox *, GtkFlowBoxChild *child, gpointer data) {
   PlaytimeTracker::instance().launch(
       *game, [self, id](bool ok, const std::string &error) {
         if (!ok) {
-          self->appWindow().toast(error == "player-not-found" ? tr("player_missing")
+          self->appWindow().toast(error == "player-not-found"     ? tr("player_missing")
+                                                  : error == "onsyuri-not-found" ? tr("ons_missing")
                                                               : g_strdup_printf(tr("launch_failed"),
                                                                                 error.c_str()));
         }

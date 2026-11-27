@@ -41,10 +41,15 @@ PY
 [ -f "$runtime/Resources/res/ui/MainFileSelector.csb" ] || { echo 'compiled Cocos UI missing' >&2; exit 1; }
 library_bin="$APPDIR/usr/bin/kirisame-library"
 [ -f "$library_bin" ] || { echo 'kirisame-library missing from the install tree' >&2; exit 1; }
-# Bundle the engine closure, the library app's GTK4 closure, and the GTK
-# dlopen'd resources (schemas, pixbuf loaders, gio/im modules, icon themes).
+# Bundle the engine closure, the library app's GTK4 closure, the ONS engine
+# (when built), and the GTK dlopen'd resources (schemas, pixbuf loaders,
+# gio/im modules, icon themes).
+ons_roots=()
+if [ -x "$APPDIR/usr/bin/onsyuri" ]; then
+  ons_roots=(--extra-root "$APPDIR/usr/bin/onsyuri")
+fi
 python3 "$ROOT/scripts/linux/bundle-appimage-libs.py" "$runtime" \
-  --appdir "$APPDIR" --extra-root "$library_bin" --gtk-app
+  --appdir "$APPDIR" --extra-root "$library_bin" "${ons_roots[@]}" --gtk-app
 # The library desktop entry is the primary face of the AppImage; the engine
 # desktop file is already inside usr/share/applications via CMake install.
 cp "$ROOT/platform/linux/library/kirisame-library.desktop.in" "$APPDIR/kirisame-library.desktop"

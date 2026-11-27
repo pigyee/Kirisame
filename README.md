@@ -4,6 +4,8 @@
 
 Kirisame 是一个运行在 Linux 桌面上的吉里吉里（KiriKiri2 / KiriKiriZ）游戏播放器。它基于 [Kirikiroid2](https://github.com/zeas2/Kirikiroid2) 的引擎、TJS2 脚本引擎、界面、音视频和插件代码移植而来，让你在 Linux 上直接打开 XP3 封包或游戏目录，无需 Wine。
 
+除吉里吉里外，Kirisame 还内置 [OnscripterYuri](https://github.com/YuriSizuku/OnscripterYuri)（ONScripter 增强分支）作为 `onsyuri` 可执行文件，可直接运行 ONScripter 引擎游戏（含 nsriaa 加密脚本）。
+
 ## 功能
 
 - 支持 XP3 封包和散文件形式的游戏，文本脚本和编译后的 TJS2 字节码均可运行
@@ -20,6 +22,7 @@ Kirisame 是一个运行在 Linux 桌面上的吉里吉里（KiriKiri2 / KiriKir
 附带一个独立的 GTK4 游戏库应用 `kirisame-library`（参考 ReinaManager 的界面与功能），以子进程方式启动播放器，引擎零改动：
 
 - 游戏库：封面网格、搜索、排序、游玩状态过滤
+- 引擎自动识别：添加游戏时检测 KiriKiri / ONS（nscript.dat、arc.nsa 等），详情页展示，双击即玩
 - VNDB 元数据补全：封面、名称、介绍、评分、开发商、发售日、标签
 - 游玩时长自动记录，统计页展示总量与每游戏榜单
 - WebDAV 云存档（Nextcloud / 坚果云 / InfiniCLOUD 等），游戏退出后可自动上传

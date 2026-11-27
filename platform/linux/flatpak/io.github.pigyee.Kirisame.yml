@@ -58,6 +58,34 @@ modules:
         sha256: fd92287df9bb95c963654fb6e70d3e082e2bcb37b147e0e3c905567167993783
 
   # --- engine deps missing from org.kde.Sdk (audited 2026-11) ---------------
+  # onsyuri (ONS engine) links bz2 at build time; the runtime ships
+  # libbz2.so.1 but the Sdk lacks headers and the dev .so symlink.
+  - name: bzip2
+    buildsystem: simple
+    build-commands:
+      - make -f Makefile-libbz2_so -j$FLATPAK_BUILDER_N_JOBS
+      - install -Dm755 libbz2.so.1.0.8 /app/lib/libbz2.so.1.0.8
+      - ln -sf libbz2.so.1.0.8 /app/lib/libbz2.so.1.0
+      - ln -sf libbz2.so.1.0.8 /app/lib/libbz2.so.1
+      - ln -sf libbz2.so.1 /app/lib/libbz2.so
+      - install -Dm644 bzlib.h /app/include/bzlib.h
+    sources:
+      - type: archive
+        url: https://sourceware.org/pub/bzip2/bzip2-1.0.8.tar.gz
+        sha256: ab5a03176ee106d3f0fa90e381da478ddae405918153cca248e682cd0c4a2269
+
+  # onsyuri embeds a Lua interpreter (FindLua: liblua.a + lua.h suffice).
+  - name: lua
+    buildsystem: simple
+    build-commands:
+      - make -C src liblua.a -j$FLATPAK_BUILDER_N_JOBS MYCFLAGS=-fPIC
+      - install -Dm644 src/liblua.a /app/lib/liblua.a
+      - install -Dm644 src/lua.h src/luaconf.h src/lualib.h src/lauxlib.h src/lua.hpp /app/include
+    sources:
+      - type: archive
+        url: https://www.lua.org/ftp/lua-5.4.7.tar.gz
+        sha256: 9fbf5e28ef86c69858f6d3d34eccc32e911c1a28b4120ff3e84aaa70cfbf1e30
+
   - name: lz4
     buildsystem: cmake-ninja
     subdir: build/cmake
@@ -164,6 +192,17 @@ modules:
               -DCMAKE_C_FLAGS=-DGLEW_NO_GLU -DCMAKE_CXX_FLAGS=-DGLEW_NO_GLU
       - cmake --build build-flat
       - cmake --install build-flat
+      # Flathub conventions: the primary desktop file and icon carry the app
+      # id, and AppStream metadata lives in /app/share/metainfo.
+      - mv /app/share/applications/kirisame-library.desktop
+              /app/share/applications/io.github.pigyee.Kirisame.desktop
+      - sed -i 's/^Icon=kirisame-library$/Icon=io.github.pigyee.Kirisame/'
+              /app/share/applications/io.github.pigyee.Kirisame.desktop
+      - mv /app/share/icons/hicolor/256x256/apps/kirisame-library.png
+              /app/share/icons/hicolor/256x256/apps/io.github.pigyee.Kirisame.png
+      - install -Dm644
+              platform/linux/flatpak/io.github.pigyee.Kirisame.metainfo.xml
+              /app/share/metainfo/io.github.pigyee.Kirisame.metainfo.xml
     sources:
       - type: dir
         path: ../../..
