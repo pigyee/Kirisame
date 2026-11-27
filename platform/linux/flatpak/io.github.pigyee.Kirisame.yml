@@ -188,6 +188,31 @@ modules:
         tag: n4.4.5
         commit: 9bcede27c26b2f7cd469ab6b5c8b9694c30cfca3
 
+
+  # Sdk 6.11 (freedesktop 25.08) dropped SDL2_ttf and SDL2_image from the
+  # runtime and Sdk; onsyuri needs both.  The shared libraries land in
+  # /app/lib and are bundled with the app at runtime.
+  - name: sdl2-ttf
+    buildsystem: cmake-ninja
+    builddir: true
+    config-opts:
+      - -DBUILD_SHARED_LIBS=ON
+      - -DSDLTTF_INSTALL=ON
+    sources:
+      - type: archive
+        url: https://github.com/libsdl-org/SDL_ttf/releases/download/release-2.24.0/SDL2_ttf-2.24.0.tar.gz
+        sha256: 0b2bf1e7b6568adbdbc9bb924643f79d9dedafe061fa1ed687d1d9ac4e453bfd
+
+  - name: sdl2-image
+    buildsystem: cmake-ninja
+    builddir: true
+    config-opts:
+      - -DBUILD_SHARED_LIBS=ON
+    sources:
+      - type: archive
+        url: https://github.com/libsdl-org/SDL_image/releases/download/release-2.8.8/SDL2_image-2.8.8.tar.gz
+        sha256: 2213b56fdaff2220d0e38c8e420cbe1a83c87374190cba8c70af2156097ce30a
+
   - name: kirisame
     buildsystem: simple
     build-commands:
