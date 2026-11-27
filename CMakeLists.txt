@@ -43,6 +43,22 @@ if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU" AND CMAKE_CXX_COMPILER_VERSION VERSION_G
   set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -Wno-error=template-body")
 endif()
 
+# Kirikiroid2 was built against a privately modified cocos2d-x; re-create the
+# API differences it relies on (idempotent, see the script for the list).
+# This runs BEFORE the library subdirectory below: the library copies the
+# vendored rapidjson (external/json) into its include wrapper at configure
+# time, and the patch rewrites exactly that file — a fresh tree (Flathub)
+# otherwise builds the library against an unpatched copy.
+find_package(Python3 COMPONENTS Interpreter REQUIRED)
+if(EXISTS "${KR2_COCOS2DX_ROOT}/cocos/cocos2d.h")
+  execute_process(
+    COMMAND "${Python3_EXECUTABLE}" "${KR2_ROOT}/scripts/linux/patch-cocos2dx.py" "${KR2_COCOS2DX_ROOT}"
+    RESULT_VARIABLE _kr2_patch_result)
+  if(NOT _kr2_patch_result EQUAL 0)
+    message(FATAL_ERROR "scripts/linux/patch-cocos2dx.py failed on ${KR2_COCOS2DX_ROOT}")
+  endif()
+endif()
+
 # ------------------------------------------------- kirisame-library (GTK4 UI)
 # The game library front end only needs system GTK4/libadwaita/curl/sqlite.
 # -DKR2_LIBRARY_ONLY=ON skips the engine entirely (no cocos/OpenCV required),
@@ -54,18 +70,9 @@ if(KR2_LIBRARY_ONLY)
 endif()
 
 # ------------------------------------------------------------------ cocos2d-x
-find_package(Python3 COMPONENTS Interpreter REQUIRED)
 if(NOT EXISTS "${KR2_COCOS2DX_ROOT}/cocos/cocos2d.h")
   message(FATAL_ERROR "cocos2d-x not found in ${KR2_COCOS2DX_ROOT}: run scripts/linux/fetch-thirdparty.sh "
                       "(or pass -DKR2_COCOS2DX_ROOT=<cocos2d-x-3.17.2>)")
-endif()
-# Kirikiroid2 was built against a privately modified cocos2d-x; re-create the API
-# differences it relies on (idempotent, see the script for the list).
-execute_process(
-  COMMAND "${Python3_EXECUTABLE}" "${KR2_ROOT}/scripts/linux/patch-cocos2dx.py" "${KR2_COCOS2DX_ROOT}"
-  RESULT_VARIABLE _kr2_patch_result)
-if(NOT _kr2_patch_result EQUAL 0)
-  message(FATAL_ERROR "scripts/linux/patch-cocos2dx.py failed on ${KR2_COCOS2DX_ROOT}")
 endif()
 
 set(BUILD_TESTS OFF CACHE BOOL "" FORCE)

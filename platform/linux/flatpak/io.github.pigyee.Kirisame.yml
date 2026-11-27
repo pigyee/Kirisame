@@ -14,7 +14,7 @@
 # kirisame build step (sha256-pinned, same as the CMake flow).
 app-id: io.github.pigyee.Kirisame
 runtime: org.kde.Platform
-runtime-version: "6.9"
+runtime-version: "6.11"
 sdk: org.kde.Sdk
 command: kirisame-library
 finish-args:
