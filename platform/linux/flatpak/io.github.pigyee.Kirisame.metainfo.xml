@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- AppStream metadata for Flathub / software centers.
-     Validate: appstreamcli validate --pedantic <this file> -->
+     Validate with: appstreamcli validate (pedantic mode recommended) -->
 <component type="desktop-application">
   <id>io.github.pigyee.Kirisame</id>
 
@@ -12,7 +12,9 @@
   <name>Kirisame</name>
   <summary>Visual novel library and player for KiriKiri and ONScripter games</summary>
 
-  <developer_name translatable="no">pigyee</developer_name>
+  <developer>
+    <name translatable="no">pigyee</name>
+  </developer>
   <update_contact>pigyee@users.noreply.github.com</update_contact>
 
   <description>
@@ -62,8 +64,8 @@
       <image>https://raw.githubusercontent.com/pigyee/Kirisame/main/docs/screenshot-library.png</image>
     </screenshot>
     <screenshot>
-      <caption>Game detail page with metadata</caption>
-      <image>https://raw.githubusercontent.com/pigyee/Kirisame/main/docs/screenshot-detail.png</image>
+      <caption>An ONScripter game running through the bundled onsyuri engine</caption>
+      <image>https://raw.githubusercontent.com/pigyee/Kirisame/main/docs/screenshot-ons.png</image>
     </screenshot>
   </screenshots>
 
