@@ -188,6 +188,9 @@ modules:
       # p7zip lands as third_party/7zip; overlay the Linux compat headers
       # from the checkout (fetch-thirdparty.sh does this for local builds).
       - cp platform/linux/compat/p7zip/* third_party/7zip/C/
+      # blend2d: the Sdk's glibc removed the LFS64 names; apply the same
+      # idempotent patch fetch-thirdparty.sh applies for local builds.
+      - python3 scripts/linux/patch-blend2d.py third_party/blend2d/src/blend2d/api-build_p.h
       # GLEW_NO_GLU: the Sdk has no GL/glu.h and the engine does not use GLU.
       - cmake -B build-flat -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo
               -DKR2_BUNDLE_FFMPEG=OFF -DCMAKE_INSTALL_PREFIX=/app

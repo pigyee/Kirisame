@@ -28,3 +28,4 @@ tests/linux/games/**/savedata/
 /.flatpak-builder/
 /build-flatpak/
 /third_party/onsyuri/
+/build-flathub-test/

@@ -53,32 +53,10 @@ fi
 # [kirisame] blend2d pinned revision vs glibc >= 2.42: glibc removed the *64
 # LFS64 API names (plain names are always 64-bit there), which leaves
 # BL_FILE64_API undefined and filesystem.cpp uncompilable.  Patch it to map to
-# the plain names on new glibc, idempotently (also applied to existing trees).
-if [ -f "$TP/blend2d/src/blend2d/api-build_p.h" ] && \
-   ! grep -q "__GLIBC_PREREQ(2, 42)" "$TP/blend2d/src/blend2d/api-build_p.h"; then
-  python3 - "$TP/blend2d/src/blend2d/api-build_p.h" <<'PY'
-import sys
-path = sys.argv[1]
-s = open(path).read()
-old = """#if !defined(_WIN32) && !defined(_LARGEFILE64_SOURCE)
-  #define _LARGEFILE64_SOURCE 1
-
-  // These OSes use 64-bit offsets by default.
-  #if defined(__APPLE__    ) || \\"""
-new = """#if !defined(_WIN32)
-  #if !defined(_LARGEFILE64_SOURCE)
-    #define _LARGEFILE64_SOURCE 1
-  #endif
-
-  // These OSes use 64-bit offsets by default.  [kirisame] glibc >= 2.42
-  // removed the *64 LFS64 API names entirely (plain names are always 64-bit
-  // there), so they map to the plain names too.
-  #if (defined(__GLIBC__) && __GLIBC_PREREQ(2, 42)) || \\
-      defined(__APPLE__    ) || \\"""
-if old not in s:
-    raise SystemExit("blend2d api-build_p.h pattern drifted; update fetch-thirdparty.sh")
-open(path, "w").write(s.replace(old, new, 1))
-PY
+# the plain names on new glibc, idempotently (also applied to existing trees;
+# the shared patch script is also used by the Flathub manifest).
+if [ -f "$TP/blend2d/src/blend2d/api-build_p.h" ]; then
+  python3 "$ROOT/scripts/linux/patch-blend2d.py" "$TP/blend2d/src/blend2d/api-build_p.h"
 fi
 
 # OnscripterYuri (GPL-2.0): ONScripter engine fork used by Kirisame for
