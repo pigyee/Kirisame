@@ -1,0 +1,95 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Kirisame app icon: misty rain over an open visual novel, one gold spark. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#5B6CB8"/>
+      <stop offset="0.55" stop-color="#39448C"/>
+      <stop offset="1" stop-color="#1E2550"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#FFE29A" stop-opacity="0.55"/>
+      <stop offset="1" stop-color="#FFE29A" stop-opacity="0"/>
+    </radialGradient>
+    <filter id="soft" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="14"/>
+    </filter>
+    <clipPath id="round">
+      <rect x="32" y="32" width="448" height="448" rx="112"/>
+    </clipPath>
+  </defs>
+
+  <!-- background squircle -->
+  <rect x="32" y="32" width="448" height="448" rx="112" fill="url(#sky)"/>
+
+  <!-- drifting mist (clipped to the squircle) -->
+  <g clip-path="url(#round)">
+    <ellipse cx="170" cy="140" rx="150" ry="46" fill="#FFFFFF" opacity="0.10" filter="url(#soft)"/>
+    <ellipse cx="360" cy="250" rx="160" ry="42" fill="#FFFFFF" opacity="0.08" filter="url(#soft)"/>
+  </g>
+
+  <rect x="32" y="32" width="448" height="448" rx="112" fill="none"
+        stroke="#FFFFFF" stroke-opacity="0.08" stroke-width="3"/>
+
+  <!-- kirisame: slanted rain streaks -->
+  <g stroke="#DCE4FF" stroke-linecap="round" fill="none">
+    <path d="M96 96 l-14 74"  stroke-width="9" stroke-opacity="0.45"/>
+    <path d="M160 76 l-12 62" stroke-width="8" stroke-opacity="0.32"/>
+    <path d="M226 110 l-15 80" stroke-width="9" stroke-opacity="0.5"/>
+    <path d="M286 66 l-11 56" stroke-width="7" stroke-opacity="0.34"/>
+    <path d="M330 158 l-13 68" stroke-width="8" stroke-opacity="0.28"/>
+    <path d="M120 210 l-12 62" stroke-width="7" stroke-opacity="0.3"/>
+    <path d="M394 226 l-14 72" stroke-width="8" stroke-opacity="0.4"/>
+    <path d="M430 128 l-12 60" stroke-width="7" stroke-opacity="0.3"/>
+    <path d="M76 288 l-12 62"  stroke-width="7" stroke-opacity="0.26"/>
+    <path d="M196 238 l-12 60" stroke-width="7" stroke-opacity="0.3"/>
+    <path d="M300 268 l-12 60" stroke-width="7" stroke-opacity="0.24"/>
+    <path d="M356 340 l-11 54" stroke-width="7" stroke-opacity="0.26"/>
+    <path d="M446 306 l-12 60" stroke-width="7" stroke-opacity="0.3"/>
+    <path d="M66 392 l-10 50"  stroke-width="7" stroke-opacity="0.22"/>
+    <path d="M448 404 l-10 50" stroke-width="7" stroke-opacity="0.22"/>
+  </g>
+
+  <!-- gold spark (four-point) -->
+  <circle cx="356" cy="156" r="74" fill="url(#glow)"/>
+  <path transform="translate(356 156)"
+        d="M0 -52 C7 -14 14 -7 52 0 C14 7 7 14 0 52 C-7 14 -14 7 -52 0 C-14 -7 -7 -14 0 -52 Z"
+        fill="#FFD166"/>
+  <path transform="translate(410 106) scale(0.38)"
+        d="M0 -52 C7 -14 14 -7 52 0 C14 7 7 14 0 52 C-7 14 -14 7 -52 0 C-14 -7 -7 -14 0 -52 Z"
+        fill="#FFF3D6" opacity="0.95"/>
+
+  <!-- open book -->
+  <g transform="translate(256 386) scale(1.09) translate(-256 -386)">
+    <!-- cover -->
+    <path d="M256 344
+             C 224 318, 168 314, 132 326
+             L 132 408
+             C 168 396, 224 400, 256 426
+             C 288 400, 344 396, 380 408
+             L 380 326
+             C 344 314, 288 318, 256 344 Z"
+          fill="#12173A"/>
+    <!-- left page -->
+    <path d="M256 344
+             C 226 322, 176 318, 146 328
+             L 146 400
+             C 176 390, 226 394, 256 414 Z"
+          fill="#F7F4EA"/>
+    <!-- right page -->
+    <path d="M256 344
+             C 286 322, 336 318, 366 328
+             L 366 400
+             C 336 390, 286 394, 256 414 Z"
+          fill="#EFEBDD"/>
+    <!-- spine shadow -->
+    <path d="M256 344 L 256 414" stroke="#8C8878" stroke-opacity="0.45" stroke-width="5" fill="none"/>
+    <!-- text lines -->
+    <g stroke="#AEB6D8" stroke-width="7" stroke-linecap="round" opacity="0.85" fill="none">
+      <path d="M170 356 C 196 350, 224 352, 240 360"/>
+      <path d="M170 376 C 196 370, 224 372, 240 380"/>
+      <path d="M272 360 C 288 352, 316 350, 342 356"/>
+      <path d="M272 380 C 288 372, 316 370, 342 376"/>
+    </g>
+  </g>
+</svg>
