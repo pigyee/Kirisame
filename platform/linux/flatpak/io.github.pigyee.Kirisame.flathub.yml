@@ -206,11 +206,11 @@ modules:
               platform/linux/flatpak/io.github.pigyee.Kirisame.metainfo.xml
               /app/share/metainfo/io.github.pigyee.Kirisame.metainfo.xml
     sources:
-      # Application source: pinned release tag (add the commit hash of the
-      # tag when publishing so the linter's commit-pin rule passes).
+      # Application source: pinned release tag.
       - type: git
         url: https://github.com/pigyee/Kirisame.git
         tag: v1.3.9
+        commit: 0078b0461361016bc5d692e6892453f6383b1b00
       # Everything below mirrors scripts/linux/fetch-thirdparty.sh pins.
       - type: archive
         url: https://github.com/cocos2d/cocos2d-x/archive/refs/tags/cocos2d-x-3.17.2.tar.gz
