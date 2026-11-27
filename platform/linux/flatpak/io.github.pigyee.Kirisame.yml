@@ -128,6 +128,9 @@ modules:
     buildsystem: cmake-ninja
     builddir: true
     config-opts:
+      # OpenCV 4.11's internal cmake scripts predate CMake 4 (Sdk 6.11 ships
+      # it); accept the old policies instead of failing the build.
+      - -DCMAKE_POLICY_VERSION_MINIMUM=3.5
       - -DBUILD_LIST=core,imgproc
       - -DBUILD_SHARED_LIBS=ON
       - -DWITH_ITT=OFF
