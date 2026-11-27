@@ -127,9 +127,14 @@ modules:
   - name: opencv
     buildsystem: cmake-ninja
     builddir: true
+    # OpenCV 4.11's internal cmake scripts predate CMake 4 (Sdk 6.11 ships
+    # it); accept the old policies instead of failing the build.  The env
+    # var also reaches OpenCVGenPkgconfig.cmake, which runs in script mode
+    # (cmake -P) and ignores the configure cache.
+    build-options:
+      env:
+        CMAKE_POLICY_VERSION_MINIMUM: "3.5"
     config-opts:
-      # OpenCV 4.11's internal cmake scripts predate CMake 4 (Sdk 6.11 ships
-      # it); accept the old policies instead of failing the build.
       - -DCMAKE_POLICY_VERSION_MINIMUM=3.5
       - -DBUILD_LIST=core,imgproc
       - -DBUILD_SHARED_LIBS=ON
