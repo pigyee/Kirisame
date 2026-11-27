@@ -213,7 +213,7 @@ modules:
       - type: git
         url: https://github.com/pigyee/Kirisame.git
         tag: v1.3.9
-        commit: f4135a3788b7f054afe8e16f6bdf267c9cf87ce6
+        commit: 8e81644f95d126e8b2a08580b45921ed57ec03a8
       # Everything below mirrors scripts/linux/fetch-thirdparty.sh pins.
       - type: archive
         url: https://github.com/cocos2d/cocos2d-x/archive/refs/tags/cocos2d-x-3.17.2.tar.gz
