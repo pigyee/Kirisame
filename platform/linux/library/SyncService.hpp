@@ -24,8 +24,12 @@ public:
   // Default per-game save scope when savePatterns is empty.
   static std::string defaultPatterns();
 
-  // Top-level entries of the game folder matching the scope patterns.
+  // Top-level entries of the game folder matching the scope patterns
+  // (files only; what the transferred count reports).
   static std::vector<std::string> collectRelativePaths(const Game &game);
+  // Same, with @p includeDirs adding the intermediate directory entries so
+  // the archive carries the save folder structure (empty folders included).
+  static std::vector<std::string> collectPaths(const Game &game, bool includeDirs);
 
   // Packs @p relPaths (relative to @p gameDir) into @p tarPath using the
   // system tar; relative names are preserved so unpacking restores the
@@ -46,6 +50,20 @@ public:
   // Convenience: async wrapper; @p done runs on the main thread.
   static void syncAsync(const Game &game, Direction dir,
                         const std::function<void(bool ok, int transferred, SyncLog log)> &done);
+
+  // --- batch save operations (used by the library selection toolbar) ------
+
+  // Deletes every entry of the local save scope (top-level files/dirs inside
+  // the game folder). Returns the number of removed entries.
+  static int deleteLocalSaves(const Game &game, SyncLog &log);
+  static void deleteLocalSavesAsync(
+      const Game &game, const std::function<void(bool ok, int removed, SyncLog log)> &done);
+
+  // Deletes the remote saves archive ("saves.tar"); deleting a never-synced
+  // archive counts as success (HTTP 404 is a no-op).
+  static bool deleteRemoteSaves(const Game &game, SyncLog &log);
+  static void deleteRemoteSavesAsync(
+      const Game &game, const std::function<void(bool ok, SyncLog log)> &done);
 };
 
 } // namespace kr2lib

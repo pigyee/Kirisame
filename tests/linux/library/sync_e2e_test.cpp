@@ -66,6 +66,8 @@ int main(int argc, char **argv) {
   writeFile(gdir + "/save2.sav", "save-two-payload");
   writeFile(gdir + "/Config/config.ini", "[game]\nvolume=7\n");
   writeFile(gdir + "/readme.txt", "not a save");
+  // An empty folder inside the scope: must survive the tar round-trip.
+  std::filesystem::create_directories(gdir + "/savedata/empty");
 
   Game g;
   g.path = gdir;
@@ -99,7 +101,7 @@ int main(int argc, char **argv) {
   }
 
   // ---- download: wipe the local saves, restore from the archive ----------
-  std::filesystem::remove_all(gdir + "/savedata");
+  std::filesystem::remove_all(gdir + "/savedata");  // drops the empty dir too
   std::filesystem::remove_all(gdir + "/Config");
   std::filesystem::remove(gdir + "/save2.sav");
 
@@ -121,6 +123,10 @@ int main(int argc, char **argv) {
       std::cerr << "FAIL: " << c.path << " content mismatch\n";
       return 1;
     }
+  }
+  if (!std::filesystem::is_directory(gdir + "/savedata/empty")) {
+    std::cerr << "FAIL: empty folder savedata/empty was not restored\n";
+    return 1;
   }
 
   // ---- fallback: a game without a VNDB id lands in g<id> ------------------

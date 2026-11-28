@@ -11,6 +11,7 @@
 
 #include <dirent.h>
 #include <fcntl.h>
+#include <filesystem>
 #include <fnmatch.h>
 #include <sys/stat.h>
 #include <sys/types.h>
@@ -68,7 +69,7 @@ bool matchesAny(const std::string &name, const std::vector<std::string> &pattern
   return false;
 }
 
-void walkFiles(const std::string &absDir, const std::string &relPrefix,
+void walkFiles(const std::string &absDir, const std::string &relPrefix, bool includeDirs,
                std::vector<std::string> &out) {
   DIR *d = opendir(absDir.c_str());
   if (!d) return;
@@ -81,7 +82,8 @@ void walkFiles(const std::string &absDir, const std::string &relPrefix,
     struct stat st{};
     if (lstat(abs.c_str(), &st) != 0) continue;
     if (S_ISDIR(st.st_mode)) {
-      walkFiles(abs, rel, out);
+      if (includeDirs) out.push_back(rel);
+      walkFiles(abs, rel, includeDirs, out);
     } else if (S_ISREG(st.st_mode)) {
       out.push_back(rel);
     }
@@ -107,7 +109,7 @@ std::string SyncService::defaultPatterns() {
   return "savedata*,save*,SaveData*,Save*,*.sav,*.rs2,Config*,kirisamePreference.xml";
 }
 
-std::vector<std::string> SyncService::collectRelativePaths(const Game &game) {
+std::vector<std::string> SyncService::collectPaths(const Game &game, bool includeDirs) {
   const std::string dir = localGameDir(game);
   if (dir.empty()) return {};
   const std::string scope = game.savePatterns.empty() ? defaultPatterns() : game.savePatterns;
@@ -123,12 +125,20 @@ std::vector<std::string> SyncService::collectRelativePaths(const Game &game) {
     struct stat st{};
     const std::string abs = dir + "/" + name;
     if (stat(abs.c_str(), &st) != 0) continue;
-    if (S_ISDIR(st.st_mode)) walkFiles(abs, name, out);
-    else if (S_ISREG(st.st_mode)) out.push_back(name);
+    if (S_ISDIR(st.st_mode)) {
+      if (includeDirs) out.push_back(name);
+      walkFiles(abs, name, includeDirs, out);
+    } else if (S_ISREG(st.st_mode)) {
+      out.push_back(name);
+    }
   }
   closedir(d);
   std::sort(out.begin(), out.end());
   return out;
+}
+
+std::vector<std::string> SyncService::collectRelativePaths(const Game &game) {
+  return collectPaths(game, false);
 }
 
 // Runs "tar" with @p args in @p cwd; @p stdinData (optional) is fed to the
@@ -193,7 +203,7 @@ bool SyncService::tarCreate(const std::string &gameDir, const std::vector<std::s
   // stores plain relative names and unpacks back into the destination root.
   std::string list;
   for (const auto &rel : relPaths) list += rel + "\n";
-  return runTar({"-cf", tarPath, "--files-from=-"}, &list, gameDir, error);
+  return runTar({"-cf", tarPath, "--no-recursion", "--files-from=-"}, &list, gameDir, error);
 }
 
 bool SyncService::tarExtract(const std::string &tarPath, const std::string &destDir,
@@ -222,12 +232,13 @@ int SyncService::sync(const Game &game, Direction dir, SyncLog &log) {
   int transferred = 0;
   if (dir == Direction::kUpload) {
     const auto locals = collectRelativePaths(game);
+    const auto entries = collectPaths(game, true); // files + dirs (empty included)
     if (locals.empty()) {
       log.messages.push_back("no save files found in scope");
       return 0;
     }
     std::string packErr;
-    if (!tarCreate(localGameDir(game), locals, tmpTar, &packErr)) {
+    if (!tarCreate(localGameDir(game), entries, tmpTar, &packErr)) {
       log.messages.push_back("pack saves.tar: " + packErr);
       return -1;
     }
@@ -279,7 +290,8 @@ int SyncService::sync(const Game &game, Direction dir, SyncLog &log) {
     e.size = ts.st_size;
     Database::instance().putSyncEntry(game.id, e);
     transferred = static_cast<int>(locals.size());
-    log.messages.push_back("packed " + std::to_string(transferred) + " file(s) into " +
+    log.messages.push_back("packed " + std::to_string(transferred) + " file(s) and " +
+                           std::to_string(entries.size() - locals.size()) + " folder(s) into " +
                            kArchiveName + " (" + std::to_string(ts.st_size / 1024) + " KiB)");
     g_unlink(tmpTar.c_str());
   } else {
@@ -352,6 +364,75 @@ void SyncService::syncAsync(const Game &game, Direction dir,
     const bool ok = n >= 0;
     appendSyncLog(copy, dir, ok, n, log);
     onMainThread([copy, dir, done, ok, n, log]() { done(ok, n, log); });
+  });
+}
+
+// ------------------------------------------------- batch save operations
+
+int SyncService::deleteLocalSaves(const Game &game, SyncLog &log) {
+  const std::string dir = localGameDir(game);
+  if (dir.empty()) {
+    log.messages.push_back("game folder not found");
+    return -1;
+  }
+  const auto rels = collectRelativePaths(game);
+  if (rels.empty()) {
+    log.messages.push_back("no save files in scope");
+    return 0;
+  }
+  namespace fs = std::filesystem;
+  int removed = 0;
+  for (const auto &rel : rels) {
+    std::error_code ec;
+    const fs::path p = fs::path(dir) / rel;
+    if (!fs::exists(p, ec)) continue;
+    const auto n = fs::remove_all(p, ec);
+    if (ec) {
+      log.messages.push_back("delete " + rel + ": " + ec.message());
+      continue;
+    }
+    removed += 1; // one count per scope entry (directories count once)
+    log.messages.push_back("deleted " + rel +
+                           (n > 1 ? " (" + std::to_string(n) + " files)" : ""));
+  }
+  return removed;
+}
+
+bool SyncService::deleteRemoteSaves(const Game &game, SyncLog &log) {
+  const std::string base = remoteBase();
+  if (base.empty()) {
+    log.messages.push_back("WebDAV is not configured");
+    return false;
+  }
+  WebDavClient dav(base, Settings::instance().get(keys::kWebdavUser, ""),
+                   Settings::instance().get(keys::kWebdavPass, ""));
+  const std::string remoteTar = gameRemoteDir(game) + "/" + kArchiveName;
+  std::string err;
+  if (!dav.remove(remoteTar, &err)) {
+    log.messages.push_back(err);
+    return false;
+  }
+  log.messages.push_back("deleted " + remoteTar);
+  return true;
+}
+
+void SyncService::deleteLocalSavesAsync(
+    const Game &game, const std::function<void(bool, int, SyncLog)> &done) {
+  const Game copy = game;
+  runAsync([copy, done]() {
+    SyncLog log;
+    const int n = deleteLocalSaves(copy, log);
+    onMainThread([copy, done, n, log]() { done(n >= 0, n, log); });
+  });
+}
+
+void SyncService::deleteRemoteSavesAsync(
+    const Game &game, const std::function<void(bool, SyncLog)> &done) {
+  const Game copy = game;
+  runAsync([copy, done]() {
+    SyncLog log;
+    const bool ok = deleteRemoteSaves(copy, log);
+    onMainThread([copy, done, ok, log]() { done(ok, log); });
   });
 }
 
