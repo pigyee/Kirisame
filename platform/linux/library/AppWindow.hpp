@@ -5,7 +5,10 @@
 #include <adwaita.h>
 #include <gtk/gtk.h>
 
+#include <functional>
+#include <memory>
 #include <string>
+#include <vector>
 
 #include "Database.hpp"
 
@@ -40,8 +43,27 @@ public:
   void refresh();
   void refitGrid();
   AppWindow &appWindow() { return win_; }
+  // True while the multi-select toolbar is active (card activation ignored).
+  bool selectionMode() const { return selecting_; }
 
 private:
+  // --- batch selection mode ------------------------------------------------
+  std::vector<Game> selectedGames();
+  void setSelectionMode(bool on);
+  void updateSelectionCount();
+  void runBatchSelectAll();
+  void runBatchUpload();
+  void runBatchDownload();
+  void runBatchDelCloud();
+  void runBatchDelLocal();
+  void runBatchRemoveLib();
+  void runBatchSync(int dir); // 0 = upload, 1 = download (SyncService::Direction)
+  void runBatchDelete(bool cloud);
+  // Sequential runner: pops games off @p queue, calls @p step1 per game, and
+  // toasts "done" when the chain drains.
+  void runBatchChain(std::shared_ptr<std::vector<Game>> queue,
+                     std::shared_ptr<int> okCount, std::shared_ptr<int> failCount,
+                     const std::function<void(const Game &, const std::function<void(bool)> &)> &step1);
   void rebuildGrid();
   AppWindow &win_;
   GtkSearchEntry *search_ = nullptr;
@@ -52,6 +74,11 @@ private:
   GtkWidget *scroller_ = nullptr;
   GtkWidget *searchWeak = nullptr;
   int rebuildCount = 0;
+
+  GtkToggleButton *selectBtn_ = nullptr;
+  GtkWidget *actionBar_ = nullptr;
+  GtkLabel *selCount_ = nullptr;
+  bool selecting_ = false;
 };
 
 class DetailPage {

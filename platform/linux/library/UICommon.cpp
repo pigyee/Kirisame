@@ -122,6 +122,27 @@ void setWidgetGame(GtkWidget *w, const Game &game) {
                          [](gpointer data) { delete static_cast<Game *>(data); });
 }
 
+void confirmDialog(GtkWidget *parent, const char *title, const char *body,
+                   const std::function<void()> &onConfirm) {
+  // libadwaita >= 1.6 returns GtkWidget* here; keep the cast for older
+  // headers that still return AdwMessageDialog*.
+  AdwMessageDialog *dlg = ADW_MESSAGE_DIALOG(
+      adw_message_dialog_new(parent ? GTK_WINDOW(parent) : nullptr, title, body));
+  adw_message_dialog_add_response(dlg, "cancel", tr("cancel"));
+  adw_message_dialog_add_response(dlg, "do", tr("confirm"));
+  adw_message_dialog_set_response_appearance(dlg, "do", ADW_RESPONSE_DESTRUCTIVE);
+  adw_message_dialog_set_default_response(dlg, "cancel");
+  adw_message_dialog_set_close_response(dlg, "cancel");
+  auto *fn = new std::function<void()>(onConfirm);
+  g_signal_connect_data(dlg, "response",
+                        G_CALLBACK(+[](AdwMessageDialog *, const char *resp, gpointer data) {
+                          auto *f = static_cast<std::function<void()> *>(data);
+                          if (g_strcmp0(resp, "do") == 0) (*f)();
+                          delete f;
+                        }), fn, nullptr, static_cast<GConnectFlags>(0));
+  adw_dialog_present(ADW_DIALOG(dlg), parent);
+}
+
 std::optional<Game> widgetGame(GtkWidget *w) {
   const auto *g = static_cast<const Game *>(g_object_get_data(G_OBJECT(w), kGameKey));
   if (!g) return std::nullopt;

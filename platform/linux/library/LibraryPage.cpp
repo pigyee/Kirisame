@@ -7,6 +7,7 @@
 #include "Database.hpp"
 #include "I18n.hpp"
 #include "PlaytimeTracker.hpp"
+#include "SyncService.hpp"
 #include "UICommon.hpp"
 
 #include <algorithm>
@@ -19,6 +20,7 @@ namespace {
 // Double-click on a card launches the game directly.
 void onCardActivated(GtkFlowBox *, GtkFlowBoxChild *child, gpointer data) {
   auto *self = static_cast<LibraryPage *>(data);
+  if (self->selectionMode()) return; // selection mode: clicks only toggle
   const auto game = widgetGame(GTK_WIDGET(child));
   if (!game) return;
   const int64_t id = game->id;
@@ -68,6 +70,17 @@ LibraryPage::LibraryPage(AppWindow &win) : win_(win) {
   gtk_drop_down_set_selected(filter_, 0);
   adw_header_bar_pack_start(ADW_HEADER_BAR(header), GTK_WIDGET(filter_));
 
+  // Multi-select mode toggle (batch save operations in the action bar).
+  selectBtn_ = GTK_TOGGLE_BUTTON(gtk_toggle_button_new());
+  GtkWidget *selIcon = gtk_image_new_from_icon_name("object-select-symbolic");
+  gtk_button_set_child(GTK_BUTTON(selectBtn_), selIcon);
+  gtk_widget_add_css_class(GTK_WIDGET(selectBtn_), "flat");
+  gtk_widget_set_tooltip_text(GTK_WIDGET(selectBtn_), tr("batch_select"));
+  adw_header_bar_pack_end(ADW_HEADER_BAR(header), GTK_WIDGET(selectBtn_));
+  connect(GTK_WIDGET(selectBtn_), "toggled", [this]() {
+    setSelectionMode(gtk_toggle_button_get_active(selectBtn_) == TRUE);
+  });
+
   // Batch import (folder scan).
   GtkWidget *batchBtn = gtk_button_new_from_icon_name("view-grid-symbolic");
   gtk_widget_add_css_class(batchBtn, "flat");
@@ -86,6 +99,10 @@ LibraryPage::LibraryPage(AppWindow &win) : win_(win) {
   // the .kr2-cover CSS class).
   flow_ = GTK_FLOW_BOX(gtk_flow_box_new());
   gtk_flow_box_set_selection_mode(flow_, GTK_SELECTION_SINGLE);
+  g_signal_connect(flow_, "selected-children-changed",
+                   G_CALLBACK(+[](GtkFlowBox *, gpointer data) {
+                     static_cast<LibraryPage *>(data)->updateSelectionCount();
+                   }), this);
   gtk_flow_box_set_min_children_per_line(flow_, 2);
   gtk_flow_box_set_max_children_per_line(flow_, 12);
   gtk_flow_box_set_homogeneous(flow_, TRUE);
@@ -111,6 +128,42 @@ LibraryPage::LibraryPage(AppWindow &win) : win_(win) {
   gtk_widget_set_vexpand(scroller_, TRUE);
   gtk_box_append(GTK_BOX(root), GTK_WIDGET(empty_));
   gtk_box_append(GTK_BOX(root), scroller_);
+
+  // Batch-selection action bar (hidden until the select toggle is on).
+  actionBar_ = gtk_action_bar_new();
+  selCount_ = GTK_LABEL(gtk_label_new(tr("batch_none")));
+  gtk_widget_add_css_class(GTK_WIDGET(selCount_), "heading");
+  gtk_widget_set_hexpand(GTK_WIDGET(selCount_), TRUE);
+  gtk_action_bar_pack_start(GTK_ACTION_BAR(actionBar_), GTK_WIDGET(selCount_));
+
+  struct BarBtn {
+    const char *label;
+    bool destructive;
+    void (LibraryPage::*run)();
+  };
+  const BarBtn barBtns[] = {
+      {"batch_select_all", false, &LibraryPage::runBatchSelectAll},
+      {"batch_upload", false, &LibraryPage::runBatchUpload},
+      {"batch_download", false, &LibraryPage::runBatchDownload},
+      {"batch_del_cloud", true, &LibraryPage::runBatchDelCloud},
+      {"batch_del_local", true, &LibraryPage::runBatchDelLocal},
+      {"batch_remove", true, &LibraryPage::runBatchRemoveLib},
+  };
+  for (const auto &b : barBtns) {
+    GtkWidget *btn = gtk_button_new_with_label(tr(b.label));
+    if (b.destructive) gtk_widget_add_css_class(btn, "destructive-action");
+    gtk_widget_add_css_class(btn, "flat");
+    gtk_action_bar_pack_start(GTK_ACTION_BAR(actionBar_), btn);
+    connect(btn, "clicked", [this, b]() { (this->*b.run)(); });
+  }
+  GtkWidget *doneBtn = gtk_button_new_with_label(tr("batch_exit"));
+  gtk_widget_add_css_class(doneBtn, "flat");
+  gtk_action_bar_pack_end(GTK_ACTION_BAR(actionBar_), doneBtn);
+  connect(doneBtn, "clicked", [this]() {
+    gtk_toggle_button_set_active(selectBtn_, FALSE); // triggers setSelectionMode(false)
+  });
+  gtk_widget_set_visible(actionBar_, FALSE);
+  gtk_box_append(GTK_BOX(root), actionBar_);
 
   // Responsive grid: recompute column count + card sizes when the width
   // changes (the scrolled window's horizontal adjustment tracks it).
@@ -269,6 +322,139 @@ void LibraryPage::rebuildGrid() {
   if (empty) return;
 
   for (const auto &g : games) gtk_flow_box_append(flow_, buildCard(g, this));
+}
+
+// ------------------------------------------------- batch selection mode
+
+std::vector<Game> LibraryPage::selectedGames() {
+  std::vector<Game> out;
+  gtk_flow_box_selected_foreach(
+      flow_,
+      +[](GtkFlowBox *, GtkFlowBoxChild *child, gpointer data) {
+        auto g = widgetGame(GTK_WIDGET(child));
+        if (g) static_cast<std::vector<Game> *>(data)->push_back(*g);
+      },
+      &out);
+  return out;
+}
+
+void LibraryPage::setSelectionMode(bool on) {
+  selecting_ = on;
+  gtk_flow_box_set_selection_mode(flow_, on ? GTK_SELECTION_MULTIPLE : GTK_SELECTION_SINGLE);
+  gtk_widget_set_visible(actionBar_, on);
+  if (!on) gtk_flow_box_unselect_all(flow_);
+  updateSelectionCount();
+}
+
+void LibraryPage::updateSelectionCount() {
+  if (!selecting_) return;
+  gtk_label_set_text(selCount_,
+                     g_strdup_printf(tr("batch_selected"), (int)selectedGames().size()));
+}
+
+void LibraryPage::runBatchSelectAll() {
+  gtk_flow_box_select_all(flow_);
+  updateSelectionCount();
+}
+
+// Sequential runner over the selected games; @p step holds itself so the
+// chain can recurse. Toasts "done" when the queue drains.
+void LibraryPage::runBatchChain(
+    std::shared_ptr<std::vector<Game>> queue, std::shared_ptr<int> okCount,
+    std::shared_ptr<int> failCount,
+    const std::function<void(const Game &, const std::function<void(bool)> &)> &step1) {
+  auto idx = std::make_shared<size_t>(0);
+  auto step = std::make_shared<std::function<void()>>();
+  *step = [this, queue, idx, okCount, failCount, step, step1]() {
+    if (*idx >= queue->size()) {
+      win_.toast(g_strdup_printf(tr("batch_done_fmt"), *okCount, *failCount));
+      win_.refreshLibrary();
+      gtk_toggle_button_set_active(selectBtn_, FALSE);
+      return;
+    }
+    const Game g = (*queue)[*idx];
+    step1(g, [this, okCount, failCount, idx, step](bool o) {
+      o ? (*okCount)++ : (*failCount)++;
+      (*idx)++;
+      if (*step) (*step)();
+    });
+  };
+  (*step)();
+}
+
+void LibraryPage::runBatchUpload() { runBatchSync(0); }
+void LibraryPage::runBatchDownload() { runBatchSync(1); }
+
+void LibraryPage::runBatchSync(int dir) {
+  const auto games = selectedGames();
+  if (games.empty()) {
+    win_.toast(tr("batch_none"));
+    return;
+  }
+  const auto direction =
+      dir == 0 ? SyncService::Direction::kUpload : SyncService::Direction::kDownload;
+  auto queue = std::make_shared<std::vector<Game>>(games);
+  auto okCount = std::make_shared<int>(0);
+  auto failCount = std::make_shared<int>(0);
+  runBatchChain(queue, okCount, failCount,
+                [direction](const Game &g, const std::function<void(bool)> &next) {
+                  SyncService::syncAsync(g, direction,
+                                         [next](bool ok, int, SyncLog) { next(ok); });
+                });
+}
+
+void LibraryPage::runBatchDelCloud() { runBatchDelete(true); }
+void LibraryPage::runBatchDelLocal() { runBatchDelete(false); }
+
+void LibraryPage::runBatchDelete(bool cloud) {
+  const auto games = selectedGames();
+  if (games.empty()) {
+    win_.toast(tr("batch_none"));
+    return;
+  }
+  char *body = g_strdup_printf(tr(cloud ? "batch_del_cloud_body" : "batch_del_local_body"),
+                               (int)games.size());
+  confirmDialog(win_.window, tr("batch_confirm_title"), body,
+                [this, games, cloud]() {
+                  auto queue = std::make_shared<std::vector<Game>>(games);
+                  auto okCount = std::make_shared<int>(0);
+                  auto failCount = std::make_shared<int>(0);
+                  runBatchChain(queue, okCount, failCount,
+                                [cloud](const Game &g, const std::function<void(bool)> &next) {
+                                  if (cloud) {
+                                    SyncService::deleteRemoteSavesAsync(
+                                        g, [next](bool ok, SyncLog) { next(ok); });
+                                  } else {
+                                    SyncService::deleteLocalSavesAsync(
+                                        g, [next](bool ok, int, SyncLog) { next(ok); });
+                                  }
+                                });
+                });
+  g_free(body);
+}
+
+void LibraryPage::runBatchRemoveLib() {
+  const auto games = selectedGames();
+  if (games.empty()) {
+    win_.toast(tr("batch_none"));
+    return;
+  }
+  char *body = g_strdup_printf(tr("batch_remove_body"), (int)games.size());
+  confirmDialog(win_.window, tr("batch_confirm_title"), body, [this, games]() {
+    int ok = 0, fail = 0;
+    for (const auto &g : games) {
+      try {
+        Database::instance().removeGame(g.id);
+        ok++;
+      } catch (const std::exception &) {
+        fail++;
+      }
+    }
+    win_.toast(g_strdup_printf(tr("batch_done_fmt"), ok, fail));
+    win_.refreshLibrary();
+    gtk_toggle_button_set_active(selectBtn_, FALSE);
+  });
+  g_free(body);
 }
 
 } // namespace kr2lib

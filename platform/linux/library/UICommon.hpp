@@ -67,6 +67,12 @@ void coverWidgetSet(GtkWidget *cover, const std::string &path);
 void setWidgetGame(GtkWidget *w, const Game &game);
 std::optional<Game> widgetGame(GtkWidget *w);
 
+// Destructive-action confirmation (AdwMessageDialog). @p parent is the
+// window to present on; @p onConfirm runs on the main thread when the user
+// picks the destructive response. Cancel/close dismisses silently.
+void confirmDialog(GtkWidget *parent, const char *title, const char *body,
+                   const std::function<void()> &onConfirm);
+
 // <alphanumeric-only> slug of a name, for log messages.
 std::string shortName(const std::string &name);
 
