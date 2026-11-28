@@ -1,12 +1,13 @@
-# Kirisame
+<div align="center">
+  <h1>Kirisame</h1>
+</div>
+
+![图标](https://github.com/pigyee/Kirisame/blob/main/icons/kirisame.png?raw=true)
+
 
 一个原生运行在 Linux 桌面上的galgame游戏库，支持krkr ons两大引擎，GTK4界面
-
 Kirisame 内置 [Kirikinux2](https://github.com/Comet387/Kirikinux2) [OnscripterYuri](https://github.com/YuriSizuku/OnscripterYuri)
-
-## 游戏库
-
- GTK4 游戏库应用 `kirisame-library`（参考 ReinaManager 的界面与功能），以子进程方式启动播放器，引擎零改动：
+参考 ReinaManager 的界面与功能），以子进程方式启动播放器，引擎零改动：
 
 - 游戏库：封面网格、搜索、排序、游玩状态过滤
 - 引擎自动识别：添加游戏时检测 KiriKiri / ONS（nscript.dat、arc.nsa 等），详情页展示
@@ -14,6 +15,9 @@ Kirisame 内置 [Kirikinux2](https://github.com/Comet387/Kirikinux2) [Onscripter
 - 游玩时长自动记录，统计页展示总量与每游戏榜单
 - WebDAV 云存档（Nextcloud / 坚果云 / InfiniCLOUD 等），游戏退出后可自动上传
 - 深浅色模式切换（跟随系统 / 浅色 / 深色）
+## 截图
+![游戏库](https://github.com/pigyee/Kirisame/blob/main/docs/library.png?raw=true)
+![记录](https://github.com/pigyee/Kirisame/blob/main/docs/record.png?raw=true)
 
 ## 安装
 
