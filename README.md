@@ -44,3 +44,14 @@ Kirisame 内置 [Kirikinux2](https://github.com/Comet387/Kirikinux2) [Onscripter
 - [Linux 移植说明](docs/linux-port.md)：架构、启动流程、桌面界面、崩溃报告和环境变量
 - [插件](docs/plugins.md)：内置插件和脚本调试工具
 - [XP3 提取工具](tools/README.md)
+
+
+## Star History
+
+<a href="https://www.star-history.com/?repos=pigyee%2Fpigyee&type=date&legend=top-left">
+ <picture>
+   <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=pigyee/pigyee&type=date&theme=dark&legend=top-left" />
+   <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=pigyee/pigyee&type=date&legend=top-left" />
+   <img alt="Star History Chart" src="https://api.star-history.com/chart?repos=pigyee/pigyee&type=date&legend=top-left" />
+ </picture>
+</a>
