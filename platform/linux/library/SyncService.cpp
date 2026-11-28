@@ -7,6 +7,7 @@
 #include "WebDavClient.hpp"
 
 #include <gio/gio.h>
+#include <glib/gstdio.h>
 
 #include <dirent.h>
 #include <fcntl.h>
@@ -33,10 +34,17 @@ std::string remoteBase() {
   return base; // base URL, e.g. https://dav.jianguoyun.com/dav
 }
 
-// Game folder path RELATIVE to the WebDAV base URL.
+// Game folder path RELATIVE to the WebDAV base URL: the VNDB id ("v123")
+// when the game is matched, else the internal id with a "g" prefix so it
+// never collides with legacy numeric folders from the per-file layout.
 std::string gameRemoteDir(const Game &game) {
-  return Settings::instance().webdavBase() + "/" + std::to_string(game.id);
+  const std::string vid = game.getVndbId();
+  const std::string leaf = !vid.empty() ? vid : "g" + std::to_string(game.id);
+  return Settings::instance().webdavBase() + "/" + leaf;
 }
+
+// Name of the archive inside the remote game folder.
+constexpr const char *kArchiveName = "saves.tar";
 
 std::vector<std::string> splitPatterns(const std::string &patterns) {
   std::vector<std::string> out;
@@ -90,36 +98,8 @@ std::string localGameDir(const Game &game) {
   return game.path;
 }
 
-// Remote listing (recursive), keyed by base-relative path -> DavItem.
-bool listRemoteRecursive(WebDavClient &dav, const std::string &dir,
-                         std::map<std::string, WebDavClient::DavItem> &out, SyncLog &log) {
-  std::vector<WebDavClient::DavItem> items;
-  std::string err;
-  if (!dav.list(dir, items, &err)) {
-    log.messages.push_back("list " + dir + ": " + err);
-    return false;
-  }
-  for (const auto &it : items) {
-    if (it.isDir) {
-      if (!listRemoteRecursive(dav, it.path, out, log)) return false;
-    } else {
-      out[it.path] = it;
-    }
-  }
-  return true;
-}
-
-std::string relFromRemote(const std::string &gameDir, const std::string &remotePath) {
-  // Both are base-relative ("kirisame-saves/1/savedata/x.sav").
-  if (remotePath.size() <= gameDir.size()) return "";
-  std::string rel = remotePath.substr(gameDir.size());
-  while (!rel.empty() && rel.front() == '/') rel.erase(rel.begin());
-  return rel;
-}
-
-std::string localPathFor(const Game &game, const std::string &rel) {
-  return localGameDir(game) + "/" + rel;
-}
+// Remote listing (recursive) is no longer needed: the archive is a single
+// file at a known path.
 
 } // namespace
 
@@ -151,6 +131,76 @@ std::vector<std::string> SyncService::collectRelativePaths(const Game &game) {
   return out;
 }
 
+// Runs "tar" with @p args in @p cwd; @p stdinData (optional) is fed to the
+// child before its stdin closes.  Stderr is surfaced in @p error on failure.
+static bool runTar(const std::vector<std::string> &args, const std::string *stdinData,
+                   const std::string &cwd, std::string *error) {
+  GPtrArray *argv = g_ptr_array_new_with_free_func(g_free);
+  g_ptr_array_add(argv, g_strdup("tar"));
+  for (const auto &a : args) g_ptr_array_add(argv, g_strdup(a.c_str()));
+  g_ptr_array_add(argv, nullptr);
+
+  GSubprocessFlags flags = G_SUBPROCESS_FLAGS_STDERR_PIPE;
+  if (stdinData) flags = (GSubprocessFlags)(flags | G_SUBPROCESS_FLAGS_STDIN_PIPE);
+  GSubprocessLauncher *launcher = g_subprocess_launcher_new(flags);
+  g_subprocess_launcher_set_cwd(launcher, cwd.c_str());
+  GError *ge = nullptr;
+  GSubprocess *proc = g_subprocess_launcher_spawnv(
+      launcher, reinterpret_cast<const gchar *const *>(argv->pdata), &ge);
+  g_ptr_array_unref(argv);
+  if (!proc) {
+    if (error) *error = ge ? ge->message : "spawn tar failed";
+    if (ge) g_error_free(ge);
+    g_object_unref(launcher);
+    return false;
+  }
+  GBytes *in = stdinData ? g_bytes_new(stdinData->data(), stdinData->size()) : nullptr;
+  GBytes *out = nullptr;
+  GBytes *errOut = nullptr;
+  const gboolean ok = g_subprocess_communicate(proc, in, nullptr, &out, &errOut, &ge);
+  if (in) g_bytes_unref(in);
+  if (out) g_bytes_unref(out);
+  std::string tarErr;
+  if (errOut) {
+    gsize len = 0;
+    const void *data = g_bytes_get_data(errOut, &len);
+    tarErr.assign(reinterpret_cast<const char *>(data), len);
+    g_bytes_unref(errOut);
+  }
+  const bool successful = ok && ge == nullptr && g_subprocess_get_successful(proc);
+  g_object_unref(proc);
+  g_object_unref(launcher);
+  if (!successful) {
+    if (error) {
+      std::string msg = ge ? ge->message : "tar exited with an error";
+      if (!tarErr.empty()) {
+        while (!tarErr.empty() && (tarErr.back() == '\n' || tarErr.back() == '\r'))
+          tarErr.pop_back();
+        msg += ": " + tarErr;
+      }
+      *error = msg;
+    }
+    if (ge) g_error_free(ge);
+    return false;
+  }
+  return true;
+}
+
+bool SyncService::tarCreate(const std::string &gameDir, const std::vector<std::string> &relPaths,
+                            const std::string &tarPath, std::string *error) {
+  // The file list goes in on stdin so names keep spaces safe; the paths are
+  // relative and the child runs with the game folder as cwd, so the archive
+  // stores plain relative names and unpacks back into the destination root.
+  std::string list;
+  for (const auto &rel : relPaths) list += rel + "\n";
+  return runTar({"-cf", tarPath, "--files-from=-"}, &list, gameDir, error);
+}
+
+bool SyncService::tarExtract(const std::string &tarPath, const std::string &destDir,
+                             std::string *error) {
+  return runTar({"-xf", tarPath}, nullptr, destDir, error);
+}
+
 int SyncService::sync(const Game &game, Direction dir, SyncLog &log) {
   const std::string base = remoteBase();
   if (base.empty()) {
@@ -160,126 +210,118 @@ int SyncService::sync(const Game &game, Direction dir, SyncLog &log) {
   WebDavClient dav(base, Settings::instance().get(keys::kWebdavUser, ""),
                    Settings::instance().get(keys::kWebdavPass, ""));
   const std::string gameDir = gameRemoteDir(game);
+  const std::string remoteTar = gameDir + "/" + kArchiveName;
 
-  // Make sure the remote game folder exists for uploads.
+  // Scratch space for the archive (outside the game folder, so the tar
+  // never packs itself or lands inside the synced scope).
+  const std::string tmpDir =
+      std::string(g_get_user_data_dir()) + "/kirisame/sync-tmp";
+  g_mkdir_with_parents(tmpDir.c_str(), 0700);
+  const std::string tmpTar = tmpDir + "/game-" + std::to_string(game.id) + ".tar";
+
+  int transferred = 0;
   if (dir == Direction::kUpload) {
+    const auto locals = collectRelativePaths(game);
+    if (locals.empty()) {
+      log.messages.push_back("no save files found in scope");
+      return 0;
+    }
+    std::string packErr;
+    if (!tarCreate(localGameDir(game), locals, tmpTar, &packErr)) {
+      log.messages.push_back("pack saves.tar: " + packErr);
+      return -1;
+    }
+    struct stat ts{};
+    if (stat(tmpTar.c_str(), &ts) != 0) {
+      log.messages.push_back("packed archive is missing");
+      return -1;
+    }
+
+    // Make sure the remote game folder exists (OpenList/AList cache their
+    // listings; ask for a refresh right after MKCOL so the PUT below does
+    // not race a stale index and 409).
     std::string mkErr;
     if (!dav.mkdirDeep(gameDir, &mkErr)) {
       log.messages.push_back("cannot create remote folder " + gameDir + ": " + mkErr);
       return -1;
     }
-  }
-    // AList/OpenList cache directory listings (~30 min); a just-MKCOLed folder
-    // is invisible to the next PUT (HTTP 409) until the index refreshes.  Ask
-    // the server to refresh it now.
     std::string rfErr;
     dav.refreshListing(gameDir, &rfErr);
 
-  // Remote inventory (only when downloading; uploads need no listing).
-  std::map<std::string, WebDavClient::DavItem> remote;
-  if (dir == Direction::kDownload) {
-    if (!listRemoteRecursive(dav, gameDir, remote, log)) return -1;
-  }
-
-  int transferred = 0;
-  const auto locals = collectRelativePaths(game);
-  if (dir == Direction::kUpload) {
-    if (locals.empty()) {
-      log.messages.push_back("no save files found in scope");
-      return 0;
+    std::string err;
+    bool uploaded = dav.uploadFile(tmpTar, remoteTar, &err);
+    // A PUT racing the MKCOL-made parent can still 409 for a while — retry
+    // with backoff on 409 only.
+    for (int attempt = 1; attempt <= 3 && !uploaded && err.find("409") != std::string::npos;
+         ++attempt) {
+      std::this_thread::sleep_for(std::chrono::seconds(attempt * 2));
+      err.clear();
+      uploaded = dav.uploadFile(tmpTar, remoteTar, &err);
     }
-    std::set<std::string> madeDirs; // parent dirs already MKCOLed
-    auto ensureParent = [&](const std::string &rel) -> bool {
-      const size_t slash = rel.rfind('/');
-      if (slash == std::string::npos) return true; // directly in the game dir
-      const std::string parent = rel.substr(0, slash);
-      if (madeDirs.count(parent)) return true;
-      if (!dav.mkdirDeep(parent, nullptr)) return false;
-      madeDirs.insert(parent);
-      // Also mark every ancestor as created (mkdirDeep made them all).
-      size_t p = 0;
-      while ((p = parent.find('/', p)) != std::string::npos) {
-        madeDirs.insert(parent.substr(0, p));
-        ++p;
-      }
-      return true;
-    };
+    if (!uploaded) {
+      log.messages.push_back("upload saves.tar: " + err);
+      g_unlink(tmpTar.c_str());
+      return -1;
+    }
+
+    // Bookkeeping: the archive replaces the legacy per-file entries.
+    int64_t newest = 0;
     for (const auto &rel : locals) {
       struct stat st{};
-      const std::string lp = localPathFor(game, rel);
-      if (stat(lp.c_str(), &st) != 0) continue;
-      const std::string rp = gameDir + "/" + rel;
-      if (!ensureParent(rel)) {
-        log.messages.push_back("cannot create remote folder for " + rel);
-        return transferred;
-      }
-      std::string err;
-      bool uploaded = dav.uploadFile(lp, rp, &err);
-      // OpenList/AList caches directory listings; a PUT racing the MKCOL-made
-      // parent can 409 for a while — retry with backoff on 409 only.
-      for (int attempt = 1; attempt <= 3 && !uploaded && err.find("409") != std::string::npos;
-           ++attempt) {
-        std::this_thread::sleep_for(std::chrono::seconds(attempt * 2));
-        err.clear();
-        uploaded = dav.uploadFile(lp, rp, &err);
-      }
-      if (!uploaded) {
-        log.messages.push_back("upload " + rel + ": " + err);
-        return transferred;
-      }
-      // Fetch the server-assigned mtime via a light PROPFIND of the parent? To
-      // avoid extra round-trips, remember local mtime as remote reference.
-      SyncEntry e;
-      e.relPath = rel;
-      e.localMtime = st.st_mtime;
-      e.remoteMtime = st.st_mtime; // best-effort server mirror
-      e.size = st.st_size;
-      Database::instance().putSyncEntry(game.id, e);
-      ++transferred;
+      if (stat((localGameDir(game) + "/" + rel).c_str(), &st) == 0)
+        newest = std::max<int64_t>(newest, st.st_mtime);
     }
+    Database::instance().removeSyncEntries(game.id);
+    SyncEntry e;
+    e.relPath = kArchiveName;
+    e.localMtime = newest;
+    e.remoteMtime = newest; // best-effort server mirror
+    e.size = ts.st_size;
+    Database::instance().putSyncEntry(game.id, e);
+    transferred = static_cast<int>(locals.size());
+    log.messages.push_back("packed " + std::to_string(transferred) + " file(s) into " +
+                           kArchiveName + " (" + std::to_string(ts.st_size / 1024) + " KiB)");
+    g_unlink(tmpTar.c_str());
   } else {
-    for (const auto &[rp, item] : remote) {
-      const std::string rel = relFromRemote(gameDir, rp);
-      if (rel.empty()) continue;
-      // Only accept files that are (or would be) inside our save scope.
-      const std::string top = rel.substr(0, rel.find('/'));
-      const std::string scope = game.savePatterns.empty() ? defaultPatterns() : game.savePatterns;
-      if (!matchesAny(top, splitPatterns(scope))) continue;
-
-      const std::string lp = localPathFor(game, rel);
-      struct stat st{};
-      const bool exists = stat(lp.c_str(), &st) == 0;
-      if (exists && st.st_mtime >= item.mtime) continue; // local is up to date
-      if (exists) {
-        // Local changed since the last sync while remote is newer: newer wins
-        // (remote), but say so instead of silently overwriting.
-        for (const auto &prev : Database::instance().syncEntries(game.id)) {
-          if (prev.relPath == rel && st.st_mtime > prev.localMtime) {
-            log.messages.push_back("conflict: " + rel +
-                                   " (remote newer; overwrites local changes)");
-            break;
-          }
-        }
-      }
-      std::string err;
-      if (!dav.downloadFile(rp, lp, &err)) {
-        log.messages.push_back("download " + rel + ": " + err);
-        return transferred;
-      }
-      // Align local mtime with the remote stamp so future comparisons work.
-      struct timespec ts[2];
-      ts[0].tv_sec = item.mtime;
-      ts[0].tv_nsec = 0;
-      ts[1] = ts[0];
-      utimensat(AT_FDCWD, lp.c_str(), ts, 0);
-      SyncEntry e;
-      e.relPath = rel;
-      e.localMtime = item.mtime;
-      e.remoteMtime = item.mtime;
-      e.size = item.size;
-      Database::instance().putSyncEntry(game.id, e);
-      ++transferred;
+    std::string err;
+    if (!dav.downloadFile(remoteTar, tmpTar, &err)) {
+      log.messages.push_back("download saves.tar: " + err + " (nothing uploaded yet?)");
+      return -1;
     }
+    struct stat rs{};
+    if (stat(tmpTar.c_str(), &rs) != 0) {
+      log.messages.push_back("downloaded archive is missing");
+      return -1;
+    }
+    // Conflict notice: local save files changed since this game last synced.
+    for (const auto &prev : Database::instance().syncEntries(game.id)) {
+      if (prev.relPath != kArchiveName) continue;
+      int64_t newest = 0;
+      for (const auto &rel : collectRelativePaths(game)) {
+        struct stat st{};
+        if (stat((localGameDir(game) + "/" + rel).c_str(), &st) == 0)
+          newest = std::max<int64_t>(newest, st.st_mtime);
+      }
+      if (newest > prev.localMtime)
+        log.messages.push_back(
+            "conflict: local save changes are newer than the last sync; the remote "
+            "archive overwrites them");
+      break;
+    }
+    if (!tarExtract(tmpTar, localGameDir(game), &err)) {
+      log.messages.push_back("unpack saves.tar: " + err);
+      g_unlink(tmpTar.c_str());
+      return -1;
+    }
+    Database::instance().removeSyncEntries(game.id);
+    SyncEntry e;
+    e.relPath = kArchiveName;
+    e.localMtime = rs.st_mtime;
+    e.remoteMtime = rs.st_mtime;
+    e.size = rs.st_size;
+    Database::instance().putSyncEntry(game.id, e);
+    transferred = static_cast<int>(collectRelativePaths(game).size());
+    g_unlink(tmpTar.c_str());
   }
   return transferred;
 }
@@ -289,7 +331,7 @@ int SyncService::sync(const Game &game, Direction dir, SyncLog &log) {
 static void appendSyncLog(const Game &game, SyncService::Direction dir, bool ok, int transferred,
                           const SyncLog &log) {
   const char *xdg = g_get_user_data_dir();
-  std::ofstream f(std::string(xdg) + "/kirikinux/sync.log", std::ios::app);
+  std::ofstream f(std::string(xdg) + "/kirisame/sync.log", std::ios::app);
   if (!f) return;
   std::time_t now = std::time(nullptr);
   char ts[32];

@@ -90,6 +90,23 @@ target_compile_options(kr2lib-launch-test PRIVATE -Wall)
 target_include_directories(kr2lib-launch-test PRIVATE
   ${CMAKE_CURRENT_SOURCE_DIR} ${KR2LIB_RAPIDJSON_INC})
 target_link_libraries(kr2lib-launch-test PRIVATE PkgConfig::KR2LIB Threads::Threads)
+
+# End-to-end tar sync test against a real WebDAV server:
+#   kr2lib-sync-e2e-test <base-url> <user> <password> <workdir>
+add_executable(kr2lib-sync-e2e-test
+  ${KR2_ROOT}/tests/linux/library/sync_e2e_test.cpp
+  ${CMAKE_CURRENT_SOURCE_DIR}/Database.cpp
+  ${CMAKE_CURRENT_SOURCE_DIR}/Settings.cpp
+  ${CMAKE_CURRENT_SOURCE_DIR}/SyncService.cpp
+  ${CMAKE_CURRENT_SOURCE_DIR}/Http.cpp
+  ${CMAKE_CURRENT_SOURCE_DIR}/WebDavClient.cpp)
+set_target_properties(kr2lib-sync-e2e-test PROPERTIES
+  CXX_STANDARD 17 CXX_EXTENSIONS OFF
+  RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")
+target_compile_options(kr2lib-sync-e2e-test PRIVATE -Wall)
+target_include_directories(kr2lib-sync-e2e-test PRIVATE
+  ${CMAKE_CURRENT_SOURCE_DIR} ${KR2LIB_RAPIDJSON_INC})
+target_link_libraries(kr2lib-sync-e2e-test PRIVATE PkgConfig::KR2LIB Threads::Threads)
 set_target_properties(kirisame-library PROPERTIES
   CXX_STANDARD 17 CXX_EXTENSIONS OFF
   RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin")

@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// Save-data cloud sync over WebDAV. File-level, mtime-based, newer-wins.
+// Save-data cloud sync over WebDAV. The save scope is packed into a single
+// "saves.tar" per game and uploaded to "<base>/<vndb-id>/saves.tar" (games
+// without a VNDB match keep the internal id with a "g" prefix, so they never
+// collide with legacy numeric folders from the old per-file layout).
 // KiriKiri games write saves inside the game folder (see LinuxUtils.cpp:
-// TVPCheckStartupPath comment), so syncing is per-game-directory.
+// TVPCheckStartupPath comment), so the archive unpacks back into that folder.
 #pragma once
 
 #include <cstdint>
@@ -24,10 +27,20 @@ public:
   // Top-level entries of the game folder matching the scope patterns.
   static std::vector<std::string> collectRelativePaths(const Game &game);
 
+  // Packs @p relPaths (relative to @p gameDir) into @p tarPath using the
+  // system tar; relative names are preserved so unpacking restores the
+  // directory tree (and file mtimes) inside the destination.
+  static bool tarCreate(const std::string &gameDir, const std::vector<std::string> &relPaths,
+                        const std::string &tarPath, std::string *error);
+  // Unpacks @p tarPath into @p destDir.
+  static bool tarExtract(const std::string &tarPath, const std::string &destDir,
+                         std::string *error);
+
   enum class Direction { kUpload, kDownload };
 
   // Runs fully on the calling thread (use runAsync). Progress/errors are
-  // appended to @p log; returns the number of transferred files.
+  // appended to @p log; returns the number of transferred files (on download:
+  // the files restored from the archive).
   static int sync(const Game &game, Direction dir, SyncLog &log);
 
   // Convenience: async wrapper; @p done runs on the main thread.
