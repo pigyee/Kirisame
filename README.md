@@ -15,15 +15,13 @@ Kirisame 内置 [Kirikinux2](https://github.com/Comet387/Kirikinux2) [Onscripter
 - WebDAV 云存档（Nextcloud / 坚果云 / InfiniCLOUD 等），游戏退出后可自动上传
 - 深浅色模式切换（跟随系统 / 浅色 / 深色）
 
-详见 [docs/library.md](docs/library.md)。
-
 ## 安装
 
 从 [Releases](https://github.com/pigyee/Kirisame/releases) 页面下载最新版本。
 提供Flatpak,Appimage,pacman,deb,rpm五种安装包
 目前只提供 x86_64 版本，其他架构自行编译
-如果程序崩溃，调用栈会保存在 `~/.local/share/kirisame/crash.log`，
 未来计划上架Flathub
+
 ## 从源码构建
 
 在 Debian/Ubuntu 上：
