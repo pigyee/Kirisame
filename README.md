@@ -49,7 +49,3 @@ Kirisame 内置 [Kirikinux2](https://github.com/Comet387/Kirikinux2) [Onscripter
 ## Star History
 
 [![Star History Chart](https://api.star-history.com/chart?repos=pigyee/kirisame&type=date&legend=top-left)
-</a>pigyee&type=date&legend=top-left" />
-   <img alt="Star History Chart" src="https://api.star-history.com/chart?repos=pigyee/pigyee&type=date&legend=top-left" />
- </picture>
-</a>
