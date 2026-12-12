@@ -34,7 +34,7 @@ def generate():
     image = bitmap + pixels + mask
     header = struct.pack('<HHH', 0, 2, 1)
     directory = struct.pack('<BBBBHHII', 32, 32, 0, 0, 1, 1, len(image), 22)
-    target = Path(__file__).resolve().parents[2] / 'cocos/kr2/Resources/default.cur'
+    target = Path(__file__).resolve().parents[2] / 'resources/krkr/Resources/default.cur'
     target.write_bytes(header + directory + image)
     print(target)
 

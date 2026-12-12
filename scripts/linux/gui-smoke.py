@@ -3,7 +3,7 @@
 """Launch the engine on Xvfb, capture real X11 frames and inject input.
 
 Requires Xvfb, libX11 and libXtst. No game resources are created or substituted.
-Example: gui-smoke.py --engine build-linux/bin/kirisame --game /path/data.xp3
+Example: gui-smoke.py --engine build/linux/bin/kirisame --game /path/data.xp3
 Actions: --action click:5:640:360 --action key:10:space
 Use --action focus:9 before keyboard input when Xvfb has no window manager.
 """

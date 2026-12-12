@@ -8,21 +8,21 @@ import subprocess
 
 root = Path(__file__).resolve().parents[2]
 compiler = os.environ.get('CXX', 'c++')
-sources = sorted((root / 'src/core/tjs2').glob('*.cpp'))
+sources = sorted((root / 'engine/krkr/core/tjs2').glob('*.cpp'))
 sources = [p for p in sources if p.name != 'tjsRegExp.cpp']
 sources += [root / 'tests/support/tjs_platform.cpp', root / 'tests/linux/startup_context.cpp']
 flags = ['-std=c++17', '-O0', '-w', '-pthread', '-D__STDC_CONSTANT_MACROS',
          '-DUSE_UNICODE_FSTRING', '-DTJS_NO_REGEXP=1', '-DTJS_TEXT_OUT_CRLF=1']
-for folder in ['src/core/tjs2', 'src/core/utils', 'src/core/environ', 'src/core/base']:
+for folder in ['engine/krkr/core/tjs2', 'engine/krkr/core/utils', 'engine/krkr/core/environ', 'engine/krkr/core/base']:
     flags += ['-I', str(root / folder)]
 if __name__ == '__main__':
-    temp = root / 'build-startup-check'
-    temp.mkdir(exist_ok=True)
+    temp = root / 'build/tests/startup-check'
+    temp.mkdir(parents=True, exist_ok=True)
     os.environ['TMPDIR'] = str(temp)
     objects = [Path(temp) / f'{i}.o' for i in range(len(sources))]
     def compile_one(pair):
         src, obj = pair
-        header = root / 'src/core/base/StartupCompatibility.h'
+        header = root / 'engine/krkr/core/base/StartupCompatibility.h'
         newest = max(src.stat().st_mtime, header.stat().st_mtime if src.name == 'startup_context.cpp' else 0)
         if obj.exists() and obj.stat().st_mtime >= newest:
             return

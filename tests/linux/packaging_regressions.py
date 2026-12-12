@@ -11,7 +11,7 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
 spec = importlib.util.spec_from_file_location(
-    "copy_distro_notices", ROOT / "scripts/linux/copy-distro-notices.py"
+    "copy_distro_notices", ROOT / "packaging/copy-distro-notices.py"
 )
 notices = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(notices)
@@ -24,8 +24,8 @@ def write(path, text):
 
 class PackagingTests(unittest.TestCase):
     def setUp(self):
-        build = ROOT / "build-packaging-tests"
-        build.mkdir(exist_ok=True)
+        build = ROOT / "build/tests/packaging"
+        build.mkdir(parents=True, exist_ok=True)
         self.tmp = tempfile.TemporaryDirectory(dir=build)
         self.addCleanup(self.tmp.cleanup)
         self.work = Path(self.tmp.name)
@@ -43,7 +43,7 @@ class PackagingTests(unittest.TestCase):
         write(engine, '#!/bin/sh\nprintf "fixture engine: %s\\n" "$*"\n')
         engine.chmod(0o755)
         launcher = appdir / "usr/bin/kirisame"
-        write(launcher, (ROOT / "platform/linux/kirisame-launcher.in").read_text()
+        write(launcher, (ROOT / "packaging/kirisame-launcher.in").read_text()
               .replace("@KR2_REL_RUNTIME@", "../lib/kirisame"))
         launcher.chmod(0o755)
         write(appdir / "usr/share/doc/kirisame/LICENSE", "project license\n")
@@ -59,7 +59,7 @@ class PackagingTests(unittest.TestCase):
         # The fixture is packaged as is; do not rebuild a local build tree.
         env = dict(self.env, KR2_APPDIR=str(appdir), KR2_PACKAGE_DIR=str(out),
                    KR2_DEB_VERSION="1.3.9-1", KR2_DEB_SKIP_BUILD="1")
-        result = self.run_tool("bash", ROOT / "scripts/linux/package-deb.sh", env=env, check=check)
+        result = self.run_tool("bash", ROOT / "packaging/package-deb.sh", env=env, check=check)
         return out / "kirisame_1.3.9-1_amd64.deb", result
 
     def check_payload(self, deb):

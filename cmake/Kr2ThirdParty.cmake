@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-only
-# Third-party libraries of src/core/Android.mk, taken from the distribution
+# Third-party libraries of engine/krkr/core/Android.mk, taken from the distribution
 # where possible.  Not in distributions / not in the public tree:
 #   cocos2d-x 3.17.2, p7zip (7z C API), unrar  -> scripts/linux/fetch-thirdparty.sh
 find_package(PkgConfig REQUIRED)
@@ -80,7 +80,7 @@ endif()
 # CJK font for the engine (FontImpl.cpp looks for DroidSansFallback.ttf via cocos FileUtils)
 if(NOT KR2_DEFAULT_FONT)
   foreach(f
-      "${KR2_ROOT}/cocos/kr2/Resources/DroidSansFallback.ttf"
+      "${KR2_ROOT}/resources/krkr/Resources/DroidSansFallback.ttf"
       /usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc
       /usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc
       /usr/share/fonts/google-noto-cjk/NotoSansCJK-Regular.ttc

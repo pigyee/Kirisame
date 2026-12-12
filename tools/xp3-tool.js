@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// XP3 format: src/core/base/XP3Archive.cpp. File slices and streaming ZIP64.
+// XP3 format: engine/krkr/core/base/XP3Archive.cpp. File slices and streaming ZIP64.
 const XP3Tool = (() => {
   const extensions = new Set(['tjs', 'ks', 'scn', 'ini', 'cfg', 'txt', 'xml', 'json', 'csv', 'asd', 'tpm', 'dll']);
   const view = b => new DataView(b.buffer, b.byteOffset, b.byteLength);

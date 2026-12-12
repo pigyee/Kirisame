@@ -17,8 +17,8 @@ assert patch.file_utils_linux('class Unrelated {};') is None
 assert patch.image('class Unrelated {};') is None
 assert patch.scroll_view('class Unrelated {};') is None
 
-BUILD = ROOT / 'build-port-components'
-BUILD.mkdir(exist_ok=True)
+BUILD = ROOT / 'build/tests/port-components'
+BUILD.mkdir(parents=True, exist_ok=True)
 with tempfile.TemporaryDirectory(dir=BUILD) as tmp:
     tmp = Path(tmp)
     (tmp / 'cocostudio').mkdir()
@@ -44,7 +44,7 @@ namespace cocostudio { struct FlatBuffersSerialize {
 ''')
     binary = tmp / 'converter'
     subprocess.run([os.environ.get('CXX', 'g++'), '-std=c++14', '-I', str(tmp),
-                    str(ROOT / 'platform/linux/tools/kr2_csd2csb.cpp'), '-o', str(binary)], check=True)
+                    str(ROOT / 'engine/krkr/tools/kr2_csd2csb.cpp'), '-o', str(binary)], check=True)
     for names, expected in [(['ok.csd'], 0), (['ok.csd', 'bad.csd'], 1), (['silent.csd'], 1), ([], 1)]:
         case = tmp / ('case-' + str(len(list(tmp.glob('case-*')))))
         case.mkdir()

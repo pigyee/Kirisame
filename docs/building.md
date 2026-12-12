@@ -2,6 +2,21 @@
 
 本文介绍如何在 Linux 上从源码构建 Kirisame、生成 AppImage 和 deb 安装包，以及如何运行测试。只想玩游戏的话不需要读这篇，直接下载 AppImage 即可。
 
+## 目录结构
+
+| 目录 | 内容 |
+| --- | --- |
+| `engine/krkr/` | Kirikiroid2 引擎移植。`core/`、`plugins/` 是按各自 `Android.mk` 编译的引擎与插件源码，`platform/` 是 Linux 宿主层，`compat/` 是原源码引用但公开树中不存在的头文件，`tools/` 是字体资源检查和 `.csd` 转 `.csb` 的工具 |
+| `engine/ons/` | ONS 引擎（OnscripterYuri）的接入层，见其中的 `README.md`；上游源码在构建时拉取到 `third_party/onsyuri/` |
+| `library/` | GTK4 游戏库前端 `kirisame-library`，当前实现位于 `library/cpp/` |
+| `resources/` | 引擎界面资源（`resources/krkr/`）和图标 |
+| `packaging/` | AppImage、deb、pacman、rpm 打包脚本，桌面入口和 Flatpak 清单 |
+| `scripts/linux/` | 依赖安装、第三方源码拉取、构建和检查脚本 |
+| `tests/` | 组件、插件、打包回归测试和测试用游戏 |
+| `tools/` | XP3 提取工具 |
+| `third_party/` | 构建时下载的第三方源码，不入库 |
+| `build/` | 构建输出：`build/linux` 是引擎和游戏库前端，`build/tests/` 是各测试的构建目录 |
+
 ## 环境要求
 
 - x86_64 Linux，推荐 Ubuntu 24.04 或更新的 Debian/Ubuntu 系发行版（游戏库前端 `kirisame-library` 需要 GTK 4.12 和 libadwaita 1.5，Ubuntu 22.04 的 GTK 4.6 / libadwaita 1.2 太旧）
@@ -19,7 +34,7 @@ Debian/Ubuntu 可以用脚本一次装好所有依赖。脚本会通过 `apt-get
 
 ```sh
 ./scripts/linux/build.sh -DCMAKE_BUILD_TYPE=Release
-./build-linux/bin/kirisame
+./build/linux/bin/kirisame
 ```
 
 `build.sh` 依次完成以下工作：
@@ -28,7 +43,7 @@ Debian/Ubuntu 可以用脚本一次装好所有依赖。脚本会通过 `apt-get
 2. 如果系统的 FFmpeg 是 5.0 或更新版本（视频模块依赖的接口在 5.0 中被移除），或系统没有 FFmpeg，则调用 `build-ffmpeg4.sh` 构建一份私有的 FFmpeg 4.4.5。
 3. 用 `patch-cocos2dx.py` 给 Cocos2d-x 打上引擎依赖的接口补丁（可重复执行），然后配置并编译整个项目。
 
-传给 `build.sh` 的参数会原样交给 CMake。并行编译数由环境变量 `KR2_BUILD_JOBS` 控制（默认 2），构建目录由 `BUILD_DIR` 指定（默认 `build-linux`）。
+传给 `build.sh` 的参数会原样交给 CMake。并行编译数由环境变量 `KR2_BUILD_JOBS` 控制（默认 2），构建目录由 `BUILD_DIR` 指定（默认 `build/linux`）。
 
 ## CMake 选项
 
@@ -52,7 +67,7 @@ Debian/Ubuntu 可以用脚本一次装好所有依赖。脚本会通过 `apt-get
 ## 安装
 
 ```sh
-cmake --install build-linux --prefix /usr/local
+cmake --install build/linux --prefix /usr/local
 ```
 
 引擎及其私有运行库安装在 `lib/kirisame/` 下，`bin/` 中的 `kirisame` 是启动脚本，同时会安装桌面入口和图标。
@@ -65,7 +80,7 @@ cmake --install build-linux --prefix /usr/local
 
 ```sh
 APPIMAGE_EXTRACT_AND_RUN=1 APPIMAGETOOL=/absolute/path/appimagetool-x86_64.AppImage \
-  ./scripts/linux/package-appimage.sh
+  ./packaging/package-appimage.sh
 ```
 
 产物是 `dist/kirisame-x86_64.AppImage` 和 `dist/SHA256SUMS`。AppImage 内包含引擎、界面资源、CJK 字体、光标、FFmpeg、FMOD 以及自动收集的运行库，使用主机的 glibc 和显卡驱动，不包含任何游戏。最低 glibc 版本与构建环境一致，需要支持较旧发行版时请在对应的旧环境中构建。
@@ -77,7 +92,7 @@ APPIMAGE_EXTRACT_AND_RUN=1 APPIMAGETOOL=/absolute/path/appimagetool-x86_64.AppIm
 在生成 AppImage 之后运行：
 
 ```sh
-./scripts/linux/package-deb.sh
+./packaging/package-deb.sh
 ```
 
 它会复用同一个 AppDir，生成 `dist/kirisame_<版本>_amd64.deb`。安装包自带运行库，只依赖主机的 glibc 和 `libgl1`。可以用 `KR2_DEB_VERSION` 和 `KR2_DEB_MAINTAINER` 覆盖版本号和维护者信息。
@@ -88,7 +103,7 @@ APPIMAGE_EXTRACT_AND_RUN=1 APPIMAGETOOL=/absolute/path/appimagetool-x86_64.AppIm
 mkdir -p repaired-release/kirisame.AppDir
 dpkg-deb -x kirisame_1.3.9_amd64.deb repaired-release/kirisame.AppDir
 KR2_PACKAGE_DIR="$PWD/repaired-release" KR2_DEB_VERSION=1.3.9-1 \
-  ./scripts/linux/package-deb.sh
+  ./packaging/package-deb.sh
 ```
 
 请发布新生成的 `.deb`；不要使用 `--force-overwrite` 绕过文件归属冲突。
@@ -105,17 +120,17 @@ python3 tests/linux/packaging_regressions.py
 
 ```sh
 ./scripts/linux/check-components.sh
-cmake -S tests/linux -B build-components
-cmake --build build-components --parallel 2
-ctest --test-dir build-components --output-on-failure
+cmake -S tests/linux -B build/tests/components
+cmake --build build/tests/components --parallel 2
+ctest --test-dir build/tests/components --output-on-failure
 ```
 
 插件测试（ncbind、psbfile、兼容插件、win32dialog）：
 
 ```sh
-cmake -S tests/plugins -B build-plugin-tests -G Ninja
-cmake --build build-plugin-tests
-ctest --test-dir build-plugin-tests --output-on-failure
+cmake -S tests/plugins -B build/tests/plugins -G Ninja
+cmake --build build/tests/plugins
+ctest --test-dir build/tests/plugins --output-on-failure
 ```
 
 启动流程和 XP3 工具的回归测试：
@@ -128,7 +143,7 @@ python3 tests/linux/xp3_tool_regressions.py
 图形界面回归测试在 Xvfb 中启动引擎、截取真实的 X11 画面并模拟输入，需要 Xvfb、libX11 和 libXtst。安装了 `glxinfo`（mesa-utils）时会额外记录 OpenGL 信息，没有也不影响测试。例如：
 
 ```sh
-python3 scripts/linux/gui-smoke.py --engine build-linux/bin/kirisame \
+python3 scripts/linux/gui-smoke.py --engine build/linux/bin/kirisame \
   --game tests/linux/games/startup-compat --output startup-test --seconds 7 \
   --require-log KIRISAME_STARTUP_COMPAT_TEXT_AND_BYTECODE_OK
 ```

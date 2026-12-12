@@ -23,14 +23,14 @@ jobs:
         run: python3 tests/linux/packaging_regressions.py
       - name: Component tests (GTK dialogs, TVPGL, containers)
         run: |
-          cmake -S tests/linux -B build-components -G Ninja -DKR2_COMPONENT_SANITIZERS=OFF
-          cmake --build build-components --parallel 2
-          ctest --test-dir build-components --output-on-failure
+          cmake -S tests/linux -B build/tests/components -G Ninja -DKR2_COMPONENT_SANITIZERS=OFF
+          cmake --build build/tests/components --parallel 2
+          ctest --test-dir build/tests/components --output-on-failure
       - name: Plugin tests (ncbind, psbfile, compatibility plugins)
         run: |
-          cmake -S tests/plugins -B build-plugin-tests -G Ninja -DCMAKE_BUILD_TYPE=Release
-          cmake --build build-plugin-tests --parallel 2 --target compat_harness psbmedia_harness psb_harness
-          ctest --test-dir build-plugin-tests --output-on-failure
+          cmake -S tests/plugins -B build/tests/plugins -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake --build build/tests/plugins --parallel 2 --target compat_harness psbmedia_harness psb_harness
+          ctest --test-dir build/tests/plugins --output-on-failure
       - name: Upload workspace on failure
         if: ${{ failure() || cancelled() }}
         uses: actions/upload-artifact@v4
@@ -66,9 +66,9 @@ jobs:
           mkdir -p packaging-tools
           curl -fL --retry 3 https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage -o packaging-tools/appimagetool.AppImage
           chmod +x packaging-tools/appimagetool.AppImage
-          APPIMAGE_EXTRACT_AND_RUN=1 APPIMAGETOOL="$PWD/packaging-tools/appimagetool.AppImage" ./scripts/linux/package-appimage.sh
+          APPIMAGE_EXTRACT_AND_RUN=1 APPIMAGETOOL="$PWD/packaging-tools/appimagetool.AppImage" ./packaging/package-appimage.sh
       - name: Package .deb
-        run: ./scripts/linux/package-deb.sh
+        run: ./packaging/package-deb.sh
       - name: Upload AppImage
         if: ${{ success() }}
         uses: actions/upload-artifact@v4

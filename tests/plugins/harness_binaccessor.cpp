@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// CBinaryAccessor methods copied from src/plugins/xp3filter.cpp (lines 16-~200)
+// CBinaryAccessor methods copied from engine/krkr/plugins/xp3filter.cpp (lines 16-~200)
 // so the harness can link PSBFile.cpp without the XP3 filter subsystem.
 #include "tjsCommHead.h"
 #include "tjsNative.h"

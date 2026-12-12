@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: AGPL-3.0-only
-# Engine source lists, mirroring src/core/Android.mk and
-# src/plugins/Android.mk.  The only differences from the Android build are
+# Engine source lists, mirroring engine/krkr/core/Android.mk and
+# engine/krkr/plugins/Android.mk.  The only differences from the Android build are
 # listed in KR2_CORE_LINUX_EXCLUDES and KR2_PLATFORM_SOURCES.
-set(KR2_CORE "${KR2_ROOT}/src/core")
+set(KR2_CORE "${KR2_ROOT}/engine/krkr/core")
 
 file(GLOB KR2_CORE_SOURCES CONFIGURE_DEPENDS
   ${KR2_CORE}/visual/*.cpp
@@ -35,7 +35,7 @@ list(APPEND KR2_CORE_SOURCES
   ${KR2_CORE}/msg/win32/MsgImpl.cpp
   ${KR2_CORE}/msg/win32/OptionsDesc.cpp)
 
-# filter-out of src/core/Android.mk
+# filter-out of engine/krkr/core/Android.mk
 set(KR2_CORE_ANDROID_EXCLUDES
   ${KR2_CORE}/visual/Resampler.cpp
   ${KR2_CORE}/base/win32/FuncStubs.cpp
@@ -48,7 +48,7 @@ set(KR2_CORE_ANDROID_EXCLUDES
   ${KR2_CORE}/visual/win32/TVPSysFont.cpp
   ${KR2_CORE}/visual/win32/VSyncTimingThread.cpp)
 # Linux: dependencies that are not part of the public tree (stubbed in
-# platform/linux/LinuxFeatureStubs.cpp, same set Kirikiroid2Yuri leaves out)
+# engine/krkr/platform/LinuxFeatureStubs.cpp, same set Kirikiroid2Yuri leaves out)
 set(KR2_CORE_LINUX_EXCLUDES
   ${KR2_CORE}/environ/XP3ArchiveRepack.cpp
   ${KR2_CORE}/environ/ui/XP3RepackForm.cpp
@@ -61,17 +61,17 @@ list(REMOVE_ITEM KR2_CORE_SOURCES ${KR2_CORE_ANDROID_EXCLUDES} ${KR2_CORE_LINUX_
 # environ/android/*.cpp is replaced by the Linux host; visual/ARM + sound/ARM
 # (the Android NEON module) by no-op entry points.
 set(KR2_PLATFORM_SOURCES
-  ${KR2_ROOT}/platform/linux/LinuxHost.cpp
-  ${KR2_ROOT}/platform/linux/LinuxUtils.cpp
-  ${KR2_ROOT}/platform/linux/LinuxDialogs.cpp
-  ${KR2_ROOT}/platform/linux/LinuxWin32Dialog.cpp
-  ${KR2_ROOT}/platform/linux/LinuxFontPicker.cpp
-  ${KR2_ROOT}/platform/linux/LinuxFeatureStubs.cpp
-  ${KR2_ROOT}/platform/linux/LinuxNoNeonStubs.c)
+  ${KR2_ROOT}/engine/krkr/platform/LinuxHost.cpp
+  ${KR2_ROOT}/engine/krkr/platform/LinuxUtils.cpp
+  ${KR2_ROOT}/engine/krkr/platform/LinuxDialogs.cpp
+  ${KR2_ROOT}/engine/krkr/platform/LinuxWin32Dialog.cpp
+  ${KR2_ROOT}/engine/krkr/platform/LinuxFontPicker.cpp
+  ${KR2_ROOT}/engine/krkr/platform/LinuxFeatureStubs.cpp
+  ${KR2_ROOT}/engine/krkr/platform/LinuxNoNeonStubs.c)
 
-# include directories of src/core/Android.mk (minus vendor/, environ/android)
+# include directories of engine/krkr/core/Android.mk (minus vendor/, environ/android)
 set(KR2_CORE_INCLUDE_DIRS
-  ${KR2_ROOT}/platform/linux/compat
+  ${KR2_ROOT}/engine/krkr/compat
   ${KR2_CORE}
   ${KR2_CORE}/base
   ${KR2_CORE}/base/win32
@@ -89,14 +89,14 @@ set(KR2_CORE_INCLUDE_DIRS
   ${KR2_CORE}/visual
   ${KR2_CORE}/visual/ARM
   ${KR2_CORE}/visual/win32
-  ${KR2_ROOT}/src/plugins)
+  ${KR2_ROOT}/engine/krkr/plugins)
 
-# src/plugins/Android.mk
+# engine/krkr/plugins/Android.mk
 file(GLOB KR2_PLUGIN_SOURCES CONFIGURE_DEPENDS
-  ${KR2_ROOT}/src/plugins/*.cpp
-  ${KR2_ROOT}/src/plugins/*.c
-  ${KR2_ROOT}/src/plugins/extrans/*.cpp)
-list(APPEND KR2_PLUGIN_SOURCES ${KR2_ROOT}/src/plugins/ncbind/ncbind.cpp)
+  ${KR2_ROOT}/engine/krkr/plugins/*.cpp
+  ${KR2_ROOT}/engine/krkr/plugins/*.c
+  ${KR2_ROOT}/engine/krkr/plugins/extrans/*.cpp)
+list(APPEND KR2_PLUGIN_SOURCES ${KR2_ROOT}/engine/krkr/plugins/ncbind/ncbind.cpp)
 
 # Kodi-derived FFmpeg users (FFmpeg 4.x macro compatibility)
 file(GLOB KR2_FFMPEG_USERS CONFIGURE_DEPENDS ${KR2_CORE}/movie/ffmpeg/*.cpp)

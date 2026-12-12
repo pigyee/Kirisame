@@ -4,7 +4,7 @@
 
 ## 内置插件
 
-Kirikiroid2 公开源码中自带的插件位于 `src/plugins`。很多商业游戏还依赖 APK 中内置、但公开源码里没有的插件，这些插件从 [KrKr2 模拟器](https://github.com/2468785842/krkr2) 移植而来，放在 `src/plugins/ext`，详细列表和与上游的差异见 [src/plugins/ext/README.md](../src/plugins/ext/README.md)。
+Kirikiroid2 公开源码中自带的插件位于 `engine/krkr/plugins`。很多商业游戏还依赖 APK 中内置、但公开源码里没有的插件，这些插件从 [KrKr2 模拟器](https://github.com/2468785842/krkr2) 移植而来，放在 `engine/krkr/plugins/ext`，详细列表和与上游的差异见 [engine/krkr/plugins/ext/README.md](../engine/krkr/plugins/ext/README.md)。
 
 | 插件 | 用途 |
 | --- | --- |
@@ -30,17 +30,17 @@ Kirikiroid2 公开源码中自带的插件位于 `src/plugins`。很多商业游
 **脚本反汇编**：商业游戏的脚本通常是编译后的 TJS2 字节码。`tests/plugins` 中的 `tjs_disasm` 使用引擎自带的反汇编器输出可读的指令，比从字符串中猜测调用关系可靠得多。配合 [XP3 提取工具](../tools/README.md) 先导出脚本：
 
 ```sh
-cmake -S tests/plugins -B build-plugin-tests -G Ninja
-cmake --build build-plugin-tests --target tjs_disasm psb_harness
-./build-plugin-tests/tjs_disasm path/to/system/Initialize.tjs
+cmake -S tests/plugins -B build/tests/plugins -G Ninja
+cmake --build build/tests/plugins --target tjs_disasm psb_harness
+./build/tests/plugins/tjs_disasm path/to/system/Initialize.tjs
 ```
 
 **PSB 查看**：`psb_harness` 可以解析 PSB 文件并按路径查询其中的值，例如：
 
 ```sh
-./build-plugin-tests/psb_harness path/to/scenario.scn 'root.scenes.count'
+./build/tests/plugins/psb_harness path/to/scenario.scn 'root.scenes.count'
 ```
 
 ## 添加新插件
 
-新插件放在 `src/plugins/ext` 下即可，CMake 会自动收录该目录中的 `.cpp` 文件，以 C++17 编译为 `krkr2plugin_ext` 静态库，并以 `--whole-archive` 链接，保证 ncbind 的自注册代码不会被链接器丢弃。日志请使用 `kr2_plugin_log.h`，不要引入新的运行时依赖。建议同时在 `tests/plugins` 中添加通过真实 ncbind 注册路径运行的测试。
+新插件放在 `engine/krkr/plugins/ext` 下即可，CMake 会自动收录该目录中的 `.cpp` 文件，以 C++17 编译为 `krkr2plugin_ext` 静态库，并以 `--whole-archive` 链接，保证 ncbind 的自注册代码不会被链接器丢弃。日志请使用 `kr2_plugin_log.h`，不要引入新的运行时依赖。建议同时在 `tests/plugins` 中添加通过真实 ncbind 注册路径运行的测试。

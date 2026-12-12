@@ -28,4 +28,4 @@ python3 tools/xp3-extract.py data.xp3 --output verified.zip --verified-only
 
 工具支持标准的原始/zlib 索引、连续索引和多分段文件。已存在的输出文件不会被覆盖，包含路径穿越的条目会被拒绝。使用游戏专用加密的封包需要对应的解密实现，本工具不处理。
 
-格式实现参照本仓库的 `src/core/base/XP3Archive.cpp`。本目录代码采用 AGPL-3.0-only。
+格式实现参照本仓库的 `engine/krkr/core/base/XP3Archive.cpp`。本目录代码采用 AGPL-3.0-only。

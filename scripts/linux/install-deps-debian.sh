@@ -12,7 +12,7 @@ pkgs=(build-essential cmake ninja-build pkg-config python3 git curl unzip bzip2 
   # cocos2d-x 3.17.2 (its build/install-deps-linux.sh)
   libx11-dev libxmu-dev libglu1-mesa-dev libgl2ps-dev libxi-dev libzip-dev libpng-dev
   libcurl4-gnutls-dev libfontconfig1-dev libsqlite3-dev libglew-dev libssl-dev libgtk-3-dev xorg-dev
-  # Kirikiroid2 core (src/core/Android.mk)
+  # Kirikiroid2 core (engine/krkr/core/Android.mk)
   libsdl2-dev libopenal-dev libvorbis-dev libogg-dev libopus-dev libopusfile-dev libonig-dev
   libarchive-dev liblz4-dev libopencv-dev libturbojpeg0-dev libwebp-dev zlib1g-dev libbz2-dev
   libavformat-dev libavcodec-dev libavutil-dev libswscale-dev libswresample-dev libavfilter-dev

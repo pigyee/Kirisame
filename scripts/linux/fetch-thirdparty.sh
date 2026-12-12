@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: AGPL-3.0-only
-# Fetches what the public Kirikiroid2 tree does not contain (see docs/linux-port.md):
+# Fetches what the public Kirikiroid2 tree does not contain (see docs/building.md):
 #   - cocos2d-x 3.17.2 + its prebuilt external/ libraries (what download-deps.py does)
 #   - p7zip 16.02 (LZMA SDK C code for "7zip/C/7z.h"), with the older 7z API
 #     files Kirikiroid2 was written for (third_party/patches/p7zip, from Kirikiroid2Yuri)
@@ -60,7 +60,7 @@ if [ -f "$TP/blend2d/src/blend2d/api-build_p.h" ]; then
 fi
 
 # OnscripterYuri (GPL-2.0): ONScripter engine fork used by Kirisame for
-# ONS-engine games.  Built as the `onsyuri` executable by the root CMake.
+# ONS-engine games.  Built as the `onsyuri` executable by engine/ons/CMakeLists.txt.
 ONSYURI_SHA=c8d053c1af1e80900974ee184d645b1bdf03bc74
 if [ ! -f "$TP/onsyuri/CMakeLists.txt" ]; then
   fetch "https://github.com/YuriSizuku/OnscripterYuri/archive/$ONSYURI_SHA.tar.gz" "$DL/onsyuri-$ONSYURI_SHA.tar.gz" "02c0f0afb452a78a033641ebba5f1301126e1440f1f7b04bc62e1e71f9094b04"
@@ -78,7 +78,7 @@ if [ ! -f "$TP/7zip/C/7z.h" ]; then
   # Keep the patch files in a source-deliverable path. The historical
   # third_party/ location is excluded from source packages and may be absent
   # in clean CI checkouts made from those packages.
-  p7zip_patch_dir="$ROOT/platform/linux/compat/p7zip"
+  p7zip_patch_dir="$ROOT/engine/krkr/compat/p7zip"
   if [ ! -d "$p7zip_patch_dir" ]; then
     p7zip_patch_dir="$ROOT/third_party/patches/p7zip"
   fi

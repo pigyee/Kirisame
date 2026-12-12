@@ -1,12 +1,12 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 # Kirisame - Linux desktop build of the Kirikiroid2 engine.
 #
-# src/core and src/plugins are compiled the way src/core/Android.mk and
-# src/plugins/Android.mk compile them; only the platform layer differs:
-#   environ/android/AndroidUtils.cpp  ->  platform/linux/LinuxUtils.cpp
-#   project/android/jni/src/SDL_android_main.cpp  ->  platform/linux/LinuxMain.cpp
+# engine/krkr/core and engine/krkr/plugins are compiled the way engine/krkr/core/Android.mk and
+# engine/krkr/plugins/Android.mk compile them; only the platform layer differs:
+#   environ/android/AndroidUtils.cpp  ->  engine/krkr/platform/LinuxUtils.cpp
+#   project/android/jni/src/SDL_android_main.cpp  ->  engine/krkr/platform/LinuxMain.cpp
 #   zeas2's private cocos2d-x  ->  stock cocos2d-x 3.17.2 + scripts/linux/patch-cocos2dx.py
-# See docs/linux-port.md.  (The Android project directory was removed when
+# See docs/building.md.  (The Android project directory was removed when
 # Kirisame went Linux-only; the mapping above is kept for reference.)
 cmake_minimum_required(VERSION 3.13)
 project(kirisame VERSION 1.3.9 LANGUAGES C CXX)
@@ -24,7 +24,7 @@ set(KR2_COCOS2DX_ROOT "${KR2_THIRD_PARTY}/cocos2d-x" CACHE PATH "cocos2d-x 3.17.
 option(KR2_WHOLE_ARCHIVE "Link krkr2core/krkr2plugin with --whole-archive (as project/android/jni/Android.mk)" ON)
 option(KR2_WRAP_MALLOC "Link with --wrap=malloc/free/realloc/calloc; Application.cpp defines HOOK_MALLOC (as on Android)" ON)
 option(KR2_PERMISSIVE "Relax GCC diagnostics the 2016-era sources trip over (-fpermissive, -Wno-narrowing)" ON)
-option(KR2_BUILD_UI_RESOURCES "Publish cocos/kr2/cocosstudio/*.csd to .csb at build time" ON)
+option(KR2_BUILD_UI_RESOURCES "Publish resources/krkr/cocosstudio/*.csd to .csb at build time" ON)
 option(KR2_WITH_JXR "Build visual/LoadJXR.cpp against jxrlib (libjxr-dev)" OFF)
 option(KR2_FORCE_BUNDLED_UNRAR "Use third_party/unrar even if the system has libunrar" OFF)
 option(KR2_DEBUG_LINE_TABLES "Compile Kirisame's own code with -g1 so crash reports can be symbolized" ON)
@@ -64,7 +64,7 @@ endif()
 # -DKR2_LIBRARY_ONLY=ON skips the engine entirely (no cocos/OpenCV required),
 # which also makes the library app buildable without fetch-thirdparty.sh.
 option(KR2_LIBRARY_ONLY "Configure only the GTK4 library app (no engine)" OFF)
-add_subdirectory(platform/linux/library)
+add_subdirectory(library/cpp)
 if(KR2_LIBRARY_ONLY)
   return()
 endif()
@@ -115,7 +115,7 @@ if(KR2_DEBUG_LINE_TABLES)
   # symbolizable with addr2line/gdb at a small size cost.  Cocos is unaffected.
   list(APPEND KR2_COMMON_OPTIONS -g1)
 endif()
-# same definitions as src/core/Android.mk (LOCAL_CPPFLAGS / LOCAL_CFLAGS)
+# same definitions as engine/krkr/core/Android.mk (LOCAL_CPPFLAGS / LOCAL_CFLAGS)
 set(KR2_COMMON_DEFINITIONS TJS_TEXT_OUT_CRLF __STDC_CONSTANT_MACROS USE_UNICODE_FSTRING _7ZIP_ST LINUX)
 
 # ------------------------------------------------------------------ krkr2core
@@ -126,12 +126,12 @@ target_include_directories(krkr2core PUBLIC
 target_compile_definitions(krkr2core PUBLIC ${KR2_COMMON_DEFINITIONS})
 target_compile_options(krkr2core PRIVATE ${KR2_COMMON_OPTIONS})
 # OpenCV 5 moved getAffineTransform/getPerspectiveTransform into the new
-# geometry module; pre-include a shim so src/core keeps building unchanged.
+# geometry module; pre-include a shim so engine/krkr/core keeps building unchanged.
 # C sources in the same target must not see the C++ header.
 foreach(_cvdir ${OpenCV_INCLUDE_DIRS})
   if(EXISTS "${_cvdir}/opencv2/geometry/2d.hpp")
     target_compile_options(krkr2core PRIVATE
-      "$<$<COMPILE_LANGUAGE:CXX>:-include;${KR2_ROOT}/platform/linux/compat/cv_transform_compat.h>")
+      "$<$<COMPILE_LANGUAGE:CXX>:-include;${KR2_ROOT}/engine/krkr/compat/cv_transform_compat.h>")
     break()
   endif()
 endforeach()
@@ -143,7 +143,7 @@ target_link_libraries(krkr2core PUBLIC
   ${KR2_CODEC_LIBS} ${OpenCV_LIBS}
   ZLIB::ZLIB Threads::Threads ${CMAKE_DL_LIBS})
 set_source_files_properties(${KR2_FFMPEG_USERS} PROPERTIES
-  COMPILE_OPTIONS "-include;${KR2_ROOT}/platform/linux/compat/kr2_ffmpeg_compat.h")
+  COMPILE_OPTIONS "-include;${KR2_ROOT}/engine/krkr/compat/kr2_ffmpeg_compat.h")
 if(KR2_GTK3_FOUND)
   pkg_check_modules(KR2_FONTCONFIG REQUIRED IMPORTED_TARGET fontconfig)
   # Imported-target usage requirements supply GTK's includes and compile flags.
@@ -151,9 +151,9 @@ if(KR2_GTK3_FOUND)
   # CMake's implicit-include filtering and can emit -isystem /usr/include before
   # libstdc++ headers. <cstdlib>'s #include_next then cannot find stdlib.h.
   set_source_files_properties(
-    ${KR2_ROOT}/platform/linux/LinuxDialogs.cpp
-    ${KR2_ROOT}/platform/linux/LinuxWin32Dialog.cpp
-    ${KR2_ROOT}/platform/linux/LinuxFontPicker.cpp PROPERTIES
+    ${KR2_ROOT}/engine/krkr/platform/LinuxDialogs.cpp
+    ${KR2_ROOT}/engine/krkr/platform/LinuxWin32Dialog.cpp
+    ${KR2_ROOT}/engine/krkr/platform/LinuxFontPicker.cpp PROPERTIES
     COMPILE_DEFINITIONS KR2_LINUX_HAVE_GTK3=1)
   # Font.getList / face lookup include fonts installed on the system.
   set_property(SOURCE ${KR2_CORE}/visual/FontImpl.cpp APPEND PROPERTY
@@ -174,7 +174,7 @@ endif()
 add_library(krkr2plugin STATIC ${KR2_PLUGIN_SOURCES})
 set_target_properties(krkr2plugin PROPERTIES CXX_STANDARD 14 CXX_EXTENSIONS ON POSITION_INDEPENDENT_CODE ON)
 target_include_directories(krkr2plugin PRIVATE
-  ${KR2_ROOT}/src/plugins ${KR2_ROOT}/src/plugins/ncbind
+  ${KR2_ROOT}/engine/krkr/plugins ${KR2_ROOT}/engine/krkr/plugins/ncbind
   $<TARGET_PROPERTY:krkr2core,INTERFACE_INCLUDE_DIRECTORIES>)
 target_compile_definitions(krkr2plugin PRIVATE
   $<TARGET_PROPERTY:krkr2core,INTERFACE_COMPILE_DEFINITIONS>)
@@ -183,10 +183,10 @@ add_dependencies(krkr2plugin krkr2core)
 
 # ------------------------------------------------------------ krkr2plugin_ext
 # Plugins ported from the KrKr2 emulator (github.com/2468785842/krkr2, KiriKiri
-# BSD-style licence, see src/plugins/ext/README.md).  They need C++17, so they
+# BSD-style licence, see engine/krkr/plugins/ext/README.md).  They need C++17, so they
 # live in their own archive; it is always linked --whole-archive because the
 # ncbind self-registration objects are otherwise dropped by the linker.
-file(GLOB_RECURSE KR2_PLUGIN_EXT_SOURCES CONFIGURE_DEPENDS ${KR2_ROOT}/src/plugins/ext/*.cpp)
+file(GLOB_RECURSE KR2_PLUGIN_EXT_SOURCES CONFIGURE_DEPENDS ${KR2_ROOT}/engine/krkr/plugins/ext/*.cpp)
 # layerExDraw.dll needs blend2d (fetched by scripts/linux/fetch-thirdparty.sh).
 option(KR2_WITH_BLEND2D "Build layerExDraw.dll with the bundled blend2d" ON)
 set(KR2_BLEND2D_DIR "${KR2_THIRD_PARTY}/blend2d" CACHE PATH "blend2d source tree")
@@ -205,7 +205,7 @@ endif()
 add_library(krkr2plugin_ext STATIC ${KR2_PLUGIN_EXT_SOURCES})
 set_target_properties(krkr2plugin_ext PROPERTIES CXX_STANDARD 17 CXX_EXTENSIONS ON POSITION_INDEPENDENT_CODE ON)
 target_include_directories(krkr2plugin_ext PRIVATE
-  ${KR2_ROOT}/src/plugins ${KR2_ROOT}/src/plugins/ncbind ${KR2_ROOT}/src/plugins/ext
+  ${KR2_ROOT}/engine/krkr/plugins ${KR2_ROOT}/engine/krkr/plugins/ncbind ${KR2_ROOT}/engine/krkr/plugins/ext
   $<TARGET_PROPERTY:krkr2core,INTERFACE_INCLUDE_DIRECTORIES>)
 target_compile_definitions(krkr2plugin_ext PRIVATE
   $<TARGET_PROPERTY:krkr2core,INTERFACE_COMPILE_DEFINITIONS>)
@@ -219,9 +219,9 @@ endif()
 set(KR2_BIN_DIR "${CMAKE_BINARY_DIR}/bin")
 set(KR2_RES_DIR "${KR2_BIN_DIR}/Resources") # cocos2d-x's default resource root on Linux
 
-add_executable(kirisame ${KR2_ROOT}/platform/linux/LinuxMain.cpp
-  ${KR2_ROOT}/platform/linux/LinuxCrashHandler.cpp)
-add_library(kr2_legacy_libm OBJECT platform/linux/compat/legacy_libm.c)
+add_executable(kirisame ${KR2_ROOT}/engine/krkr/platform/LinuxMain.cpp
+  ${KR2_ROOT}/engine/krkr/platform/LinuxCrashHandler.cpp)
+add_library(kr2_legacy_libm OBJECT engine/krkr/compat/legacy_libm.c)
 target_sources(kirisame PRIVATE $<TARGET_OBJECTS:kr2_legacy_libm>)
 # Cocos 3.17's Linux prebuilt FreeType archive contains absolute relocations.
 # Ubuntu enables PIE by default; these legacy archives require a non-PIE host.
@@ -251,11 +251,11 @@ if(KR2_WRAP_MALLOC)
 endif()
 
 # ------------------------------------------------------------------ resources
-file(GLOB KR2_STUDIO_TOP_PNG "${KR2_ROOT}/cocos/kr2/cocosstudio/*.png")
+file(GLOB KR2_STUDIO_TOP_PNG "${KR2_ROOT}/resources/krkr/cocosstudio/*.png")
 add_custom_target(kr2_resources ALL
   COMMAND ${CMAKE_COMMAND} -E make_directory "${KR2_RES_DIR}/res/img"
-  COMMAND ${CMAKE_COMMAND} -E copy_directory "${KR2_ROOT}/cocos/kr2/Resources" "${KR2_RES_DIR}"
-  COMMAND ${CMAKE_COMMAND} -E copy_directory "${KR2_ROOT}/cocos/kr2/cocosstudio/img" "${KR2_RES_DIR}/res/img"
+  COMMAND ${CMAKE_COMMAND} -E copy_directory "${KR2_ROOT}/resources/krkr/Resources" "${KR2_RES_DIR}"
+  COMMAND ${CMAKE_COMMAND} -E copy_directory "${KR2_ROOT}/resources/krkr/cocosstudio/img" "${KR2_RES_DIR}/res/img"
   COMMENT "Kirisame UI resources -> ${KR2_RES_DIR}"
   VERBATIM)
 if(KR2_STUDIO_TOP_PNG)
@@ -268,7 +268,7 @@ if(KR2_DEFAULT_FONT)
 else()
   message(FATAL_ERROR "No usable UI font found. Restore the bundled font or set KR2_DEFAULT_FONT to a complete CJK font.")
 endif()
-add_executable(kr2_check_resources platform/linux/tools/kr2_check_resources.cpp)
+add_executable(kr2_check_resources engine/krkr/tools/kr2_check_resources.cpp)
 target_link_libraries(kr2_check_resources PRIVATE ext_freetype ZLIB::ZLIB)
 target_link_options(kr2_check_resources PRIVATE -no-pie)
 add_dependencies(kr2_resources kr2_check_resources)
@@ -276,7 +276,7 @@ add_custom_command(TARGET kr2_resources POST_BUILD
   COMMAND $<TARGET_FILE:kr2_check_resources> "${KR2_RES_DIR}/DroidSansFallback.ttf" "${KR2_RES_DIR}/default.cur"
   COMMENT "Checking CJK/Latin glyph coverage and the packaged cursor" VERBATIM)
 if(KR2_BUILD_UI_RESOURCES)
-  add_executable(kr2_csd2csb ${KR2_ROOT}/platform/linux/tools/kr2_csd2csb.cpp)
+  add_executable(kr2_csd2csb ${KR2_ROOT}/engine/krkr/tools/kr2_csd2csb.cpp)
   target_sources(kr2_csd2csb PRIVATE $<TARGET_OBJECTS:kr2_legacy_libm>)
   target_link_options(kr2_csd2csb PRIVATE -no-pie)
   target_include_directories(kr2_csd2csb PRIVATE ${KR2_COCOS_INCLUDE_DIRS})
@@ -285,33 +285,15 @@ if(KR2_BUILD_UI_RESOURCES)
   target_link_libraries(kr2_csd2csb PRIVATE cocos2d xcb)
   add_dependencies(kr2_resources kr2_csd2csb)
   add_custom_command(TARGET kr2_resources POST_BUILD
-    COMMAND $<TARGET_FILE:kr2_csd2csb> "${KR2_ROOT}/cocos/kr2/cocosstudio" "${KR2_RES_DIR}/res"
+    COMMAND $<TARGET_FILE:kr2_csd2csb> "${KR2_ROOT}/resources/krkr/cocosstudio" "${KR2_RES_DIR}/res"
     COMMENT "Publishing Cocos Studio layouts (.csd -> .csb)" VERBATIM)
 endif()
 add_dependencies(kirisame kr2_resources)
 
-# ------------------------------------------- onsyuri (ONS engine support)
-# OnscripterYuri: ONScripter fork (GPL-2.0) built as a separate executable;
-# the library app launches it for ONS-engine games detected by directory
-# contents (nscript.dat / script.nss / arc.nsa).  Requires SDL2_ttf,
-# SDL2_image, SDL2_mixer and lua.
-option(KR2_WITH_ONSYURI "Build the bundled onsyuri (ONScripter-yuri) engine" ON)
-if(KR2_WITH_ONSYURI)
-  find_package(PkgConfig QUIET)
-  # lua via pkg-config (distro lua.pc) or FindLua (static liblua.a, flatpak).
-  pkg_check_modules(KR2_ONS QUIET SDL2_ttf SDL2_image SDL2_mixer)
-  pkg_check_modules(KR2_ONS_LUA QUIET lua)
-  find_package(Lua QUIET)
-  if(KR2_ONS_FOUND AND (KR2_ONS_LUA_FOUND OR LUA_FOUND) AND
-     EXISTS "${KR2_THIRD_PARTY}/onsyuri/CMakeLists.txt")
-    # engine targets are already defined above, so the subdirectory's
-    # CMAKE_CXX_STANDARD 11 reset does not affect them
-    add_subdirectory("${KR2_THIRD_PARTY}/onsyuri" "${CMAKE_BINARY_DIR}/onsyuri")
-    message(STATUS "onsyuri (ONScripter-yuri) engine enabled")
-  else()
-    message(STATUS "onsyuri disabled: SDL2_ttf/SDL2_image/SDL2_mixer/lua missing")
-  endif()
-endif()
+# ------------------------------------------------------------ onsyuri (ONS)
+# The ONS engine (OnscripterYuri) is integrated from engine/ons/: it is built
+# as a separate executable there and installed next to kirisame.
+add_subdirectory(engine/ons)
 
 # ------------------------------------------------------------------- install
 include(GNUInstallDirs)
@@ -332,11 +314,8 @@ if(KR2_BUNDLE_FFMPEG)
   endforeach()
 endif()
 install(DIRECTORY "${KR2_RES_DIR}" DESTINATION "${KR2_INSTALL_DIR}")
-install(FILES platform/linux/kirisame.desktop DESTINATION "${CMAKE_INSTALL_DATADIR}/applications" RENAME kirisame.desktop)
-install(FILES icons/kirisame.png DESTINATION "${CMAKE_INSTALL_DATADIR}/icons/hicolor/256x256/apps" RENAME kirisame.png)
+install(FILES packaging/kirisame.desktop DESTINATION "${CMAKE_INSTALL_DATADIR}/applications" RENAME kirisame.desktop)
+install(FILES resources/icons/kirisame.png DESTINATION "${CMAKE_INSTALL_DATADIR}/icons/hicolor/256x256/apps" RENAME kirisame.png)
 file(RELATIVE_PATH KR2_REL_RUNTIME "/${CMAKE_INSTALL_BINDIR}" "/${KR2_INSTALL_DIR}")
-configure_file(platform/linux/kirisame-launcher.in "${CMAKE_BINARY_DIR}/kirisame-launcher" @ONLY)
+configure_file(packaging/kirisame-launcher.in "${CMAKE_BINARY_DIR}/kirisame-launcher" @ONLY)
 install(PROGRAMS "${CMAKE_BINARY_DIR}/kirisame-launcher" DESTINATION "${CMAKE_INSTALL_BINDIR}" RENAME kirisame)
-if(KR2_WITH_ONSYURI AND TARGET onsyuri)
-  install(PROGRAMS "$<TARGET_FILE:onsyuri>" DESTINATION "${CMAKE_INSTALL_BINDIR}" RENAME onsyuri)
-endif()

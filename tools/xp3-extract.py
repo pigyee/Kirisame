@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: AGPL-3.0-only
 """XP3 script diagnostic export / unpacker. No arguments opens a graphical picker.
-Format reference: src/core/base/XP3Archive.cpp in this repository.
+Format reference: engine/krkr/core/base/XP3Archive.cpp in this repository.
 Supports standard raw/zlib indexes and segmented files; no game-specific decryptor.
 """
 import argparse

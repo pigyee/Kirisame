@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 // tTVPMemoryStream for the headless plugin harness: the methods below are the
-// engine's own implementation (src/core/base/UtilStreams.cpp), compiled here
+// engine's own implementation (engine/krkr/core/base/UtilStreams.cpp), compiled here
 // without the rest of the storage subsystem.
 #include "tjsCommHead.h"
 #include "UtilStreams.h"

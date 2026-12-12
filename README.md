@@ -2,7 +2,7 @@
   <h1>Kirisame</h1>
 </div>
 
-![图标](https://github.com/pigyee/Kirisame/blob/main/icons/kirisame.png?raw=true)
+![图标](https://github.com/pigyee/Kirisame/blob/main/resources/icons/kirisame.png?raw=true)
 
 
 一个原生运行在 Linux 桌面上的galgame游戏库，支持krkr ons两大引擎，GTK4界面
@@ -33,7 +33,7 @@ Kirisame 内置 [Kirikinux2](https://github.com/Comet387/Kirikinux2) [Onscripter
 ```sh
 ./scripts/linux/install-deps-debian.sh
 ./scripts/linux/build.sh -DCMAKE_BUILD_TYPE=Release
-./build-linux/bin/kirisame
+./build/linux/bin/kirisame
 ```
 
 构建脚本会自动下载 Cocos2d-x 3.17.2 等依赖，必要时还会编译一份私有的 FFmpeg 4.4.5。完整的构建选项、打包方法和测试说明见 [构建与打包](docs/building.md)。

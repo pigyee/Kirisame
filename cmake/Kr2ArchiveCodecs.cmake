@@ -2,7 +2,7 @@
 # Archive codec targets, independent of Cocos/OpenGL for component verification.
 find_package(Threads REQUIRED)
 # 7z C API (base/7zArchive.cpp, base/UtilStreams.cpp include "7zip/C/7z.h").
-# zeas2 kept it in src/core/base/7zip; we build p7zip 16.02's LZMA SDK C files with
+# zeas2 kept it in engine/krkr/core/base/7zip; we build p7zip 16.02's LZMA SDK C files with
 # the older 7z.h/7zArcIn.c/7zBuf.c/7zDec.c/7zFile.h restored by Kirikiroid2Yuri.
 set(KR2_7ZIP_ROOT "${KR2_THIRD_PARTY}/7zip")
 if(NOT EXISTS "${KR2_7ZIP_ROOT}/C/7z.h")

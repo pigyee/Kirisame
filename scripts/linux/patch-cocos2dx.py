@@ -8,9 +8,9 @@ changes.  Idempotent; run by CMakeLists.txt at configure time.
     patch-cocos2dx.py <cocos2d-x root>
 
 Known differences (found from compile errors of the original sources, see
-docs/linux-port.md; Kirikiroid2Yuri edited the krkr sources instead):
+docs/building.md; Kirikiroid2Yuri edited the krkr sources instead):
   1. extension::ScrollView::min/maxContainerOffset() are virtual
-     (overridden by TVPWindowLayer in src/core/environ/cocos2d/MainScene.cpp).
+     (overridden by TVPWindowLayer in engine/krkr/core/environ/cocos2d/MainScene.cpp).
   2. Image::initWithRawData() accepts a Texture2D::PixelFormat
      (MainScene.cpp, cursor loading).
   3. FileUtilsLinux's private members are accessible to subclasses

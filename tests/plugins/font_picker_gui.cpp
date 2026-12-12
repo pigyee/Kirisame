@@ -15,7 +15,7 @@
 #include "ncbind.hpp"
 #include "tjsByteCodeLoader.h"
 #include "tjsScriptBlock.h"
-#include "../../platform/linux/LinuxFontPicker.h"
+#include "../../engine/krkr/platform/LinuxFontPicker.h"
 using namespace TJS;
 
 static tTJS *gEngine;
@@ -37,7 +37,7 @@ static GtkWidget *gAddButton = nullptr;
 static gboolean clickAdd(gpointer) { gtk_button_clicked(GTK_BUTTON(gAddButton)); return G_SOURCE_REMOVE; }
 static std::string gInitials;
 
-// Engine side stand-in (src/core/visual/FontPicker.cpp).
+// Engine side stand-in (engine/krkr/core/visual/FontPicker.cpp).
 int TVPShowFontPicker(const ttstr &caption, const ttstr &prompt, const ttstr &sample,
 	const ttstr &initial, bool, ttstr &face, ttstr *file) {
 	gInitials += initial.AsStdString() + "|";
