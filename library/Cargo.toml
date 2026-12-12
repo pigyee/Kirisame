@@ -1,0 +1,35 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Kirisame 游戏库前端（Rust 实现）。
+# 与 `library/cpp/` 里的 C++ 实现功能对等，两者产出同名的 `kirisame-library` 可执行文件，
+# 由根目录 CMake 的 `KR2_LIBRARY_IMPL=cpp|rust|off` 决定构建哪一个。
+#
+# The Rust implementation of the Kirisame game library front end.
+# It is feature-compatible with the C++ one in `library/cpp/`; both produce a
+# binary named `kirisame-library`. Which one gets built is selected by the root
+# CMake option `KR2_LIBRARY_IMPL=cpp|rust|off`.
+
+[package]
+name = "kirisame-library"
+version = "1.3.9"
+edition = "2024"
+license = "AGPL-3.0-only"
+publish = false
+description = "GTK4 game library front end for the Kirisame visual novel player"
+
+[[bin]]
+name = "kirisame-library"
+path = "src/main.rs"
+
+[dependencies]
+# GTK4 / libadwaita：界面。版本下限与 C++ 版一致（GTK 4.12、libadwaita 1.5）。
+# GTK4 / libadwaita: the UI. Version floors match the C++ build (GTK 4.12, libadwaita 1.5).
+gtk = { package = "gtk4", version = "0.11", features = ["v4_12"] }
+adw = { package = "libadwaita", version = "0.9", features = ["v1_5"] }
+glib = "0.22"
+gio = "0.22"
+
+# SQLite：与 C++ 版共用同一个 library.db，bundled 表示静态编入一份 SQLite，
+# 不依赖系统库版本。
+# SQLite: shares library.db with the C++ build. "bundled" compiles SQLite in
+# statically, so the result does not depend on the system's libsqlite3.
+rusqlite = { version = "0.37", features = ["bundled"] }

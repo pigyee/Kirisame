@@ -23,7 +23,7 @@ Kirisame 由三部分代码组成：从 Kirikiroid2 等上游项目继承的代�
 | `engine/krkr/core/` | 启动上下文 `base/StartupCompatibility.h`，桌面界面 `environ/ui/DesktopScroll.*`、`DesktopFileLayout.h`、`FileNameLayout.h`，字体名称表 `visual/FontNameTable.*` 和字体选择 `visual/FontPicker.*` |
 | `engine/krkr/plugins/ext/` | `compat/` 下的 `getLangName.dll`、`layerExSave.dll`、`PackinOne.dll`、`win32ole.dll` 实现，`MotionPlayerNoD3D.cpp`，以及日志头文件 `kr2_plugin_log.h` |
 | `resources/krkr/Resources/` | 光标 `default.cur`（由 `scripts/linux/generate-cursor.py` 生成）和 `fonts.conf` |
-| `library/` | GTK4 游戏库前端 `kirisame-library`（`cpp/` 为 C++ 实现） |
+| `library/` | GTK4 游戏库前端 `kirisame-library`：C++ 实现在 `cpp/`，Rust 实现在 `src/`（源码）和 `ui/`（GtkBuilder 模板），另有两种实现共用的桌面入口模板 `kirisame-library.desktop.in` |
 | `packaging/` | AppImage、deb、pacman、rpm 打包脚本，运行库收集脚本 `bundle-appimage-libs.py`，桌面入口 `kirisame.desktop` 和启动脚本模板 `kirisame-launcher.in` |
 | 构建与测试 | `CMakeLists.txt`、`cmake/`、`engine/ons/`、`scripts/linux/`、`tests/`、`.github/` |
 | `tools/` | XP3 提取工具 |

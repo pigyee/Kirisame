@@ -8,7 +8,7 @@
 | --- | --- |
 | `engine/krkr/` | Kirikiroid2 引擎移植。`core/`、`plugins/` 是按各自 `Android.mk` 编译的引擎与插件源码，`platform/` 是 Linux 宿主层，`compat/` 是原源码引用但公开树中不存在的头文件，`tools/` 是字体资源检查和 `.csd` 转 `.csb` 的工具 |
 | `engine/ons/` | ONS 引擎（OnscripterYuri）的接入层，见其中的 `README.md`；上游源码在构建时拉取到 `third_party/onsyuri/` |
-| `library/` | GTK4 游戏库前端 `kirisame-library`，当前实现位于 `library/cpp/` |
+| `library/` | GTK4 游戏库前端 `kirisame-library`：C++ 实现在 `library/cpp/`，Rust 实现在 `library/src/` 和 `library/ui/`，由 `KR2_LIBRARY_IMPL` 选择，目前默认 C++ |
 | `resources/` | 引擎界面资源（`resources/krkr/`）和图标 |
 | `packaging/` | AppImage、deb、pacman、rpm 打包脚本，桌面入口和 Flatpak 清单 |
 | `scripts/linux/` | 依赖安装、第三方源码拉取、构建和检查脚本 |
@@ -60,7 +60,10 @@ Debian/Ubuntu 可以用脚本一次装好所有依赖。脚本会通过 `apt-get
 | `KR2_DEBUG_LINE_TABLES` | ON | 以 `-g1` 编译引擎代码，让崩溃报告能解析出函数名和行号 |
 | `KR2_WHOLE_ARCHIVE` | ON | 以 `--whole-archive` 链接引擎和插件，保留自注册的插件与解码器 |
 | `KR2_WRAP_MALLOC` | ON | 与 Android 版一样包装 `malloc` 等内存函数 |
+| `KR2_LIBRARY_IMPL` | cpp | 游戏库前端的实现：`cpp`（C++ 版）、`rust`（Rust 版，需要 cargo）或 `off`（不构建前端） |
 | `KR2_PERMISSIVE` | ON | 放宽旧代码在新编译器上的部分诊断 |
+
+`-DKR2_LIBRARY_IMPL=rust` 时由 cargo 构建前端，产物同样在 `build/linux/bin/kirisame-library`；`cmake --build build/linux --target kirisame-library-check` 会运行它的格式检查、clippy 和单元测试。Rust 版的目录布局和维护约定见 [library/README.md](../library/README.md)。
 
 如果 `.csd` 到 `.csb` 的转换出现问题，可以设置 `-DKR2_BUILD_UI_RESOURCES=OFF`，再用 `scripts/linux/import-apk-assets.sh` 从 Kirikiroid2 1.3.9 的 APK 中导入已发布的界面资源。此时字体、光标和 `.csb` 布局都需要齐全。
 

@@ -1,5 +1,7 @@
 # Build output
 /build/
+# Standalone cargo builds of library/ (CMake keeps its target dir under build/)
+/library/target/
 /AppDir/
 /dist/
 /install-linux/

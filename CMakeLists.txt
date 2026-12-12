@@ -63,8 +63,21 @@ endif()
 # The game library front end only needs system GTK4/libadwaita/curl/sqlite.
 # -DKR2_LIBRARY_ONLY=ON skips the engine entirely (no cocos/OpenCV required),
 # which also makes the library app buildable without fetch-thirdparty.sh.
+#
+# KR2_LIBRARY_IMPL picks the implementation of the front end:
+#   cpp   library/cpp, the C++ implementation (default)
+#   rust  library/, the Rust implementation built with cargo
+#   off   no front end at all
 option(KR2_LIBRARY_ONLY "Configure only the GTK4 library app (no engine)" OFF)
-add_subdirectory(library/cpp)
+set(KR2_LIBRARY_IMPL "cpp" CACHE STRING "Game library front end implementation: cpp, rust or off")
+set_property(CACHE KR2_LIBRARY_IMPL PROPERTY STRINGS cpp rust off)
+if(KR2_LIBRARY_IMPL STREQUAL "cpp")
+  add_subdirectory(library/cpp)
+elseif(KR2_LIBRARY_IMPL STREQUAL "rust")
+  add_subdirectory(library)
+elseif(NOT KR2_LIBRARY_IMPL STREQUAL "off")
+  message(FATAL_ERROR "KR2_LIBRARY_IMPL must be cpp, rust or off, not \"${KR2_LIBRARY_IMPL}\"")
+endif()
 if(KR2_LIBRARY_ONLY)
   return()
 endif()

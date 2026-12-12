@@ -1,0 +1,201 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  主窗口：左边是侧栏，右边是内容区。
+  Main window: a sidebar on the left and the content on the right.
+
+  结构与 C++ 版 AppWindow::create 相同：
+    AdwApplicationWindow
+      AdwOverlaySplitView                 窗口变窄时侧栏浮在内容上方 / the sidebar floats over the content on narrow windows
+        侧栏 sidebar: GtkBox [ AdwHeaderBar（标题 / title）, GtkListBox（三项导航 / three entries）]
+        内容 content: AdwToastOverlay > AdwNavigationView > AdwNavigationPage > GtkStack（页面 / pages）
+
+  需要翻译的文字不写在模板里：控件构造完成后由 src/ui/window.rs 用 i18n::tr() 设置。
+  Translatable strings are not written in this file: src/ui/window.rs sets them
+  with i18n::tr() once the widget is constructed.
+
+  修改模板后要同步修改 src/ui/window.rs 里带 #[template_child] 的字段（按 id 对应）。
+  After changing this file, update the #[template_child] fields in
+  src/ui/window.rs to match (they are linked by id).
+-->
+<interface>
+  <template class="Kr2AppWindow" parent="AdwApplicationWindow">
+    <property name="default-width">1080</property>
+    <property name="default-height">720</property>
+    <property name="content">
+      <object class="AdwOverlaySplitView" id="split">
+        <property name="min-sidebar-width">170</property>
+
+        <!-- ======================= 侧栏 / sidebar ======================= -->
+        <property name="sidebar">
+          <object class="GtkBox" id="sidebar">
+            <property name="orientation">vertical</property>
+            <child>
+              <object class="AdwHeaderBar" id="sidebar_header">
+                <property name="title-widget">
+                  <object class="GtkLabel" id="title_label">
+                    <property name="single-line-mode">true</property>
+                    <property name="label">Kirisame</property>
+                  </object>
+                </property>
+              </object>
+            </child>
+            <child>
+              <object class="GtkListBox" id="nav_list">
+                <property name="selection-mode">single</property>
+                <property name="vexpand">true</property>
+                <property name="margin-top">6</property>
+                <property name="margin-start">6</property>
+                <property name="margin-end">6</property>
+
+                <!--
+                  每个 GtkListBoxRow 的 name 属性与下方对应页面控件的 name 相同，
+                  选中某一项时 window.rs 按这个 name 找到页面并显示。
+                  （复合模板里不能用 <packing> 给 GtkStack 的子控件命名，所以用了
+                  控件自己的 name 属性。）
+                  The name property of each GtkListBoxRow equals the name of the
+                  matching page widget below; window.rs finds the page by that
+                  name and shows it when the entry is selected. (<packing>, the
+                  usual way to name a GtkStack child, is not available inside a
+                  composite template, hence the widget's own name property.)
+                -->
+                <child>
+                  <object class="GtkListBoxRow" id="nav_library">
+                    <property name="name">library</property>
+                    <property name="child">
+                      <object class="GtkBox">
+                        <property name="spacing">10</property>
+                        <property name="margin-top">8</property>
+                        <property name="margin-bottom">8</property>
+                        <property name="margin-start">12</property>
+                        <property name="margin-end">6</property>
+                        <child>
+                          <object class="GtkImage" id="nav_library_icon">
+                            <property name="icon-name">applications-games-symbolic</property>
+                            <property name="icon-size">normal</property>
+                          </object>
+                        </child>
+                        <child>
+                          <object class="GtkLabel" id="nav_library_label">
+                            <property name="halign">start</property>
+                            <property name="hexpand">true</property>
+                            <property name="label">Library</property>
+                          </object>
+                        </child>
+                      </object>
+                    </property>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkListBoxRow" id="nav_stats">
+                    <property name="name">stats</property>
+                    <property name="child">
+                      <object class="GtkBox">
+                        <property name="spacing">10</property>
+                        <property name="margin-top">8</property>
+                        <property name="margin-bottom">8</property>
+                        <property name="margin-start">12</property>
+                        <property name="margin-end">6</property>
+                        <child>
+                          <object class="GtkImage" id="nav_stats_icon">
+                            <property name="icon-name">alarm-symbolic</property>
+                            <property name="icon-size">normal</property>
+                          </object>
+                        </child>
+                        <child>
+                          <object class="GtkLabel" id="nav_stats_label">
+                            <property name="halign">start</property>
+                            <property name="hexpand">true</property>
+                            <property name="label">Stats</property>
+                          </object>
+                        </child>
+                      </object>
+                    </property>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkListBoxRow" id="nav_settings">
+                    <property name="name">settings</property>
+                    <property name="child">
+                      <object class="GtkBox">
+                        <property name="spacing">10</property>
+                        <property name="margin-top">8</property>
+                        <property name="margin-bottom">8</property>
+                        <property name="margin-start">12</property>
+                        <property name="margin-end">6</property>
+                        <child>
+                          <object class="GtkImage" id="nav_settings_icon">
+                            <property name="icon-name">preferences-system-symbolic</property>
+                            <property name="icon-size">normal</property>
+                          </object>
+                        </child>
+                        <child>
+                          <object class="GtkLabel" id="nav_settings_label">
+                            <property name="halign">start</property>
+                            <property name="hexpand">true</property>
+                            <property name="label">Settings</property>
+                          </object>
+                        </child>
+                      </object>
+                    </property>
+                  </object>
+                </child>
+              </object>
+            </child>
+          </object>
+        </property>
+
+        <!-- ======================= 内容 / content ======================= -->
+        <property name="content">
+          <object class="AdwToastOverlay" id="toasts">
+            <property name="child">
+              <object class="AdwNavigationView" id="nav">
+                <child>
+                  <!-- 根页面：详情页从它上面推入导航栈。/ Root page: detail pages are pushed onto it. -->
+                  <object class="AdwNavigationPage" id="root_page">
+                    <property name="title" translatable="no">main</property>
+                    <property name="child">
+                      <object class="GtkStack" id="pages">
+                        <property name="vhomogeneous">false</property>
+                        <property name="hhomogeneous">false</property>
+
+                        <!--
+                          三个主页面的占位内容，各个页面自己的控件在 M3 里加进来。
+                          Placeholder content of the three main pages; each page's
+                          own widgets are added in milestone M3.
+                        -->
+                        <child>
+                          <object class="AdwStatusPage" id="page_library">
+                            <!-- name 与侧栏对应项的 name 相同，见上方说明。/ Same name as the matching sidebar entry, see above. -->
+                            <property name="name">library</property>
+                            <property name="icon-name">applications-games-symbolic</property>
+                            <property name="title" translatable="no">Library</property>
+                          </object>
+                        </child>
+                        <child>
+                          <object class="AdwStatusPage" id="page_stats">
+                            <!-- name 与侧栏对应项的 name 相同，见上方说明。/ Same name as the matching sidebar entry, see above. -->
+                            <property name="name">stats</property>
+                            <property name="icon-name">alarm-symbolic</property>
+                            <property name="title" translatable="no">Stats</property>
+                          </object>
+                        </child>
+                        <child>
+                          <object class="AdwStatusPage" id="page_settings">
+                            <!-- name 与侧栏对应项的 name 相同，见上方说明。/ Same name as the matching sidebar entry, see above. -->
+                            <property name="name">settings</property>
+                            <property name="icon-name">preferences-system-symbolic</property>
+                            <property name="title" translatable="no">Settings</property>
+                          </object>
+                        </child>
+                      </object>
+                    </property>
+                  </object>
+                </child>
+              </object>
+            </property>
+          </object>
+        </property>
+      </object>
+    </property>
+  </template>
+</interface>
