@@ -15,6 +15,7 @@ from pathlib import Path
 import re
 import shutil
 import subprocess
+import sysconfig
 
 # Use the host's glibc and graphics driver stack. Shipping a particular Mesa or
 # GLVND build would prevent the same AppImage from using the user's GPU driver.
@@ -54,8 +55,15 @@ def bundle_gtk_resources(appdir: Path, libdir: Path, queue_elf):
                 return c
         return None
 
+    # Debian/Ubuntu keep these under a multiarch directory, e.g.
+    # /usr/lib/x86_64-linux-gnu/ (absent on single-arch distributions).
+    libdirs = [usr / "lib", usr / "lib64"]
+    triplet = sysconfig.get_config_var("MULTIOACH")
+    if triplet:
+        libdirs.append(usr / "lib" / triplet)
+
     # gdk-pixbuf loaders (png/jpeg/gif decoders; GTK cannot show covers without).
-    loaders = first_dir(usr / "lib/gdk-pixbuf-2.0", usr / "lib64/gdk-pixbuf-2.0")
+    loaders = first_dir(*[d / "gdk-pixbuf-2.0" for d in libdirs])
     if loaders:
         dest = libdir / "pixbuf-loaders"
         dest.mkdir(exist_ok=True)
@@ -63,7 +71,7 @@ def bundle_gtk_resources(appdir: Path, libdir: Path, queue_elf):
             shutil.copy2(so, dest / so.name)
 
     # gio modules (gioremount-volume-monitor and friends).
-    gio = first_dir(usr / "lib/gio/modules", usr / "lib64/gio/modules")
+    gio = first_dir(*[d / "gio/modules" for d in libdirs])
     if gio:
         dest = libdir / "gio-modules"
         dest.mkdir(exist_ok=True)
@@ -71,8 +79,7 @@ def bundle_gtk_resources(appdir: Path, libdir: Path, queue_elf):
             shutil.copy2(so, dest / so.name)
 
     # GTK4 input method modules (ibus/fcitx5 CJK input).
-    immod = first_dir(usr / "lib/gtk-4.0/4.0.0/immodules",
-                      usr / "lib64/gtk-4.0/4.0.0/immodules")
+    immod = first_dir(*[d / "gtk-4.0/4.0.0/immodules" for d in libdirs])
     if immod:
         dest = libdir / "gtk4-immodules"
         dest.mkdir(exist_ok=True)

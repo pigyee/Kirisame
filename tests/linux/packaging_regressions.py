@@ -54,8 +54,11 @@ class PackagingTests(unittest.TestCase):
 
     def package(self, appdir, check=True):
         out = self.work / "dist"
-        env = dict(self.env, APPDIR=str(appdir), KR2_PACKAGE_DIR=str(out),
-                   KR2_DEB_VERSION="1.3.9-1")
+        # KR2_APPDIR, never the ambient APPDIR: foreign AppImage hosts (ZCode)
+        # export APPDIR into the environment, which must not reach the script.
+        # The fixture is packaged as is; do not rebuild a local build tree.
+        env = dict(self.env, KR2_APPDIR=str(appdir), KR2_PACKAGE_DIR=str(out),
+                   KR2_DEB_VERSION="1.3.9-1", KR2_DEB_SKIP_BUILD="1")
         result = self.run_tool("bash", ROOT / "scripts/linux/package-deb.sh", env=env, check=check)
         return out / "kirisame_1.3.9-1_amd64.deb", result
 

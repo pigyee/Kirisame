@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: AGPL-3.0-only
-# Build dependencies on Debian/Ubuntu (tested package names: Ubuntu 22.04).
+# Build dependencies on Debian/Ubuntu (tested package names: Ubuntu 22.04 and 24.04).
+# kirisame-library itself needs GTK 4.12 / libadwaita 1.5, i.e. Ubuntu 24.04+.
 set -euo pipefail
 privilege=()
 if [ "$(id -u)" != 0 ]; then privilege=(sudo); fi

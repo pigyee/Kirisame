@@ -4,7 +4,7 @@
 
 ## 环境要求
 
-- x86_64 Linux，推荐 Ubuntu 22.04 或更新的 Debian/Ubuntu 系发行版
+- x86_64 Linux，推荐 Ubuntu 24.04 或更新的 Debian/Ubuntu 系发行版（游戏库前端 `kirisame-library` 需要 GTK 4.12 和 libadwaita 1.5，Ubuntu 22.04 的 GTK 4.6 / libadwaita 1.2 太旧）
 - CMake 3.13+、GCC（或 Clang）、Python 3、git、curl、tar、unzip、make、sha256sum
 
 Debian/Ubuntu 可以用脚本一次装好所有依赖。脚本会通过 `apt-get` 修改系统软件包，执行前请先确认：

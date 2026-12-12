@@ -3,9 +3,12 @@
 # engine: it launches build-linux/bin/kirisame as a subprocess.
 
 find_package(PkgConfig REQUIRED)
+# The floor is AdwDialog (libadwaita 1.5) and gtk_css_provider_load_from_string
+# (GTK 4.12): state it here so older distributions such as Ubuntu 22.04 fail at
+# configure time instead of deep inside the compile.
 pkg_check_modules(KR2LIB REQUIRED IMPORTED_TARGET
-  gtk4
-  libadwaita-1
+  gtk4>=4.12
+  libadwaita-1>=1.5
   libcurl
   sqlite3
   libxml-2.0)

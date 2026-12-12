@@ -39,8 +39,11 @@ jobs:
           path: ${{ github.workspace }}
           if-no-files-found: warn
 
+  # kirisame-library needs GTK 4.12 and libadwaita 1.5 (AdwDialog,
+  # gtk_css_provider_load_from_string).  22.04 only has GTK 4.6 / libadwaita
+  # 1.2, so this job builds on 24.04 (GTK 4.14 / libadwaita 1.5).
   package:
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
     timeout-minutes: 75
     steps:
       - uses: actions/checkout@v4

@@ -11,12 +11,13 @@
 # Environment: KR2_PACKAGE_DIR (default dist/), KR2_APPDIR (default
 # $KR2_PACKAGE_DIR/kirisame.AppDir; NOT the ambient APPDIR, which foreign
 # AppImage hosts like ZCode export into the environment), KR2_DEB_VERSION
-# (default: CMake project version), KR2_DEB_MAINTAINER.
+# (default: CMake project version), KR2_DEB_MAINTAINER, BUILD_DIR (default
+# build-linux, as in build.sh), KR2_DEB_SKIP_BUILD=1 (no incremental build).
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 OUT="${KR2_PACKAGE_DIR:-$ROOT/dist}"
 APPDIR="${KR2_APPDIR:-$OUT/kirisame.AppDir}"
-BUILD="${BUILD:-$ROOT/build-linux}"
+BUILD="${BUILD_DIR:-$ROOT/build-linux}"
 for tool in dpkg-deb python3; do
   command -v "$tool" >/dev/null || { echo "missing packaging tool: $tool" >&2; exit 1; }
 done
