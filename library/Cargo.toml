@@ -33,3 +33,40 @@ gio = "0.22"
 # SQLite: shares library.db with the C++ build. "bundled" compiles SQLite in
 # statically, so the result does not depend on the system's libsqlite3.
 rusqlite = { version = "0.37", features = ["bundled"] }
+
+# HTTP 客户端（VNDB / TouchGal / WebDAV）。同步 API，耗时调用放到后台线程里跑。
+# platform-verifier：用系统信任的证书校验 HTTPS，自己签证书的 NAS 网盘才能连上
+# （与 C++ 版用系统证书库的行为一致）。
+# HTTP client (VNDB / TouchGal / WebDAV). Synchronous API; long calls run on
+# background threads. "platform-verifier" validates HTTPS with the system
+# trust store so that NAS servers with their own certificates work (matching
+# the C++ version, which uses the system certificate store).
+ureq = { version = "3", features = ["gzip", "platform-verifier"] }
+
+# JSON（VNDB / TouchGal 的返回值和请求体、标签列表）。
+# JSON (VNDB / TouchGal requests and responses, tag lists).
+serde_json = "1"
+
+# WebDAV PROPFIND 的 207 响应是 XML。
+# The 207 response of a WebDAV PROPFIND is XML.
+roxmltree = "0.20"
+
+# URL 路径分段的百分号编码和解码。
+# Percent-encoding and decoding of URL path segments.
+percent-encoding = "2"
+
+# 通配符匹配：每个游戏的存档范围（`savedata*`、`*.sav` 之类）。C++ 版用的是 fnmatch，
+# 这里不看大小写、`*` 也能匹配斜杠，行为一致。
+# Glob matching for each game's save scope (`savedata*`, `*.sav`, ...). The
+# C++ version uses fnmatch; matching is case-insensitive and `*` may match a
+# slash, so the behaviour is the same.
+glob = "0.3"
+
+# 标准库没有的 POSIX 常量：停止游戏用的 SIGTERM。
+# POSIX constants the standard library lacks: SIGTERM, for stopping a game.
+libc = "0.2"
+
+# 封面的解码、缩小和转成 JPEG。与 C++ 版一样用 gdk-pixbuf（GTK 自己的图像库）。
+# Decoding, downscaling and converting covers to JPEG. gdk-pixbuf (GTK's own
+# image library), as in the C++ version.
+gdk-pixbuf = "0.22"

@@ -201,6 +201,19 @@ pub fn lock_shared() -> Option<MutexGuard<'static, Database>> {
     })
 }
 
+/// 用进程共用的数据库做一件很短的事。只在这个调用期间持有锁：后台任务（同步、
+/// 封面下载）不要把句柄留着等网络，否则界面线程一碰数据库就会被卡住。
+/// [`init_shared`] 之前调用得到 `None`。
+///
+/// Does one short thing with the process-wide database. The lock is held only
+/// for this call: background work (syncing, cover downloads) must not keep
+/// the handle while waiting on the network, or the UI thread stalls the next
+/// time it touches the database. `None` before [`init_shared`].
+pub fn with_shared<T>(action: impl FnOnce(&Database) -> T) -> Option<T> {
+    let database = lock_shared()?;
+    Some(action(&database))
+}
+
 impl Database {
     /// 打开（必要时创建）数据库并把表结构升级到当前版本。
     ///

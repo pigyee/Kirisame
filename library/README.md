@@ -29,9 +29,16 @@ feature-compatible implementations, selected by the root CMake option
 | `src/i18n.rs` | 中英文界面文字。English and Chinese UI strings. |
 | `src/paths.rs` | 数据目录和文件的位置。Locations of the data directory and files. |
 | `src/launcher.rs` | 查找并启动引擎可执行文件。Finding and launching the engine executables. |
+| `src/http.rs` | HTTP 客户端，以及把工作挪到后台线程的工具。HTTP client, and helpers for moving work off the UI thread. |
+| `src/vndb.rs`、`src/touchgal.rs`、`src/meta.rs` | 元数据来源（VNDB、TouchGal）和它们的统一入口。Metadata sources (VNDB, TouchGal) and their shared entry point. |
+| `src/cover.rs` | 封面缓存。The cover cache. |
+| `src/webdav.rs`、`src/sync.rs` | WebDAV 客户端；存档打包与云端同步。The WebDAV client; packing saves and syncing them. |
+| `src/playtime.rs` | 游玩时长记录。Playtime tracking. |
+| `src/testsupport.rs` | 只在测试里编译的工具：会记录请求的假 HTTP 服务器、临时目录。Test-only helpers: an HTTP server that records requests, scratch directories. |
 | `src/app.rs` | 应用对象与启动流程。Application object and start-up. |
 | `src/ui/` | 界面控件，一个控件一个模块。UI widgets, one module per widget. |
 | `ui/*.ui` | 界面控件的 GtkBuilder 模板，与 `src/ui/` 里的模块同名。GtkBuilder templates, named after the modules in `src/ui/`. |
+| `tests/*.rs` | 集成测试：对着 `tests/library/webdav-test-server.py` 这个真的 WebDAV 服务器跑。Integration tests against a real WebDAV server, `tests/library/webdav-test-server.py`. |
 | `CMakeLists.txt` | `KR2_LIBRARY_IMPL=rust` 时调用 cargo 的规则。The rules that drive cargo when `KR2_LIBRARY_IMPL=rust`. |
 
 ## 构建与测试 / Build and test
@@ -60,6 +67,10 @@ cargo test
 cargo clippy --all-targets -- -D warnings
 cargo fmt --check
 ```
+
+集成测试会自己启动 `tests/library/webdav-test-server.py`，所以需要 `python3`。
+The integration tests start `tests/library/webdav-test-server.py` themselves, so
+`python3` is needed.
 
 代码使用 2024 edition，至少需要 Rust 1.85（实际验证过的版本是 1.100.1）；系统要有
 GTK 4.12 与 libadwaita 1.5 的开发文件。
@@ -92,3 +103,24 @@ libadwaita 1.5 must be installed.
   Composite templates (`<template>`) do not support the `<packing>` tag; name a
   `GtkStack` child through the widget's own `name` property (see
   `ui/window.ui`).
+- **服务层都是阻塞的**：联网、打包、解码都在后台线程里做，结果通过 `http::run_async`
+  交回界面线程。后台任务等网络的时候不要占着共享数据库，否则界面线程下一次碰数据库
+  就会卡住；各模块的说明写了怎么做（同步用 `SyncStore`，计时用 `db::with_shared`）。
+  **The services block**: networking, packing and decoding run on background
+  threads and hand their results back through `http::run_async`. A background
+  task must not hold the shared database while it waits on the network, or
+  the UI thread stalls the next time it touches it; each module's docs say
+  how (`SyncStore` for syncing, `db::with_shared` for playtime).
+- **设置走参数**：C++ 版从全局单例读设置，Rust 版把它们作为参数传入（通常是
+  `&Database`），不碰全局状态也能测试。
+  **Settings travel as arguments**: the C++ version reads them from global
+  singletons; the Rust version takes them as parameters (usually `&Database`),
+  so everything can be tested without global state.
+- **错误是给人看的文字**：服务层的函数返回 `Result<_, String>`，里面的 `String` 可以
+  直接显示给用户或写进同步日志，与 C++ 版一致。WebDAV 的失败信息固定是
+  `<动词> <路径>: HTTP <状态码>`，同步服务靠 `HTTP 409` 这几个字识别冲突。
+  **Errors are text for humans**: service functions return `Result<_, String>`
+  and the `String` can be shown to the user or written to the sync log as is,
+  as in the C++ version. A WebDAV failure always reads
+  `<verb> <path>: HTTP <status>`; the sync service recognizes a conflict by
+  the text `HTTP 409`.

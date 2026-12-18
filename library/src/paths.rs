@@ -96,11 +96,14 @@ pub fn prepare_data_dir_in(xdg_data_home: &Path) -> io::Result<PathBuf> {
 }
 
 /// 递归创建目录，权限 0700（受 umask 影响），与 C++ 版的
-/// `g_mkdir_with_parents(…, 0700)` 一致。
+/// `g_mkdir_with_parents(…, 0700)` 一致：目录已经存在时按成功返回，路径中间挡着
+/// 同名文件时才报错。封面缓存（`cover.rs`）和存档同步（`sync.rs`）也用它。
 ///
 /// Creates a directory and its parents with mode 0700 (subject to the umask),
-/// like `g_mkdir_with_parents(…, 0700)` in the C++ version.
-fn create_private_dir(path: &Path) -> io::Result<()> {
+/// like `g_mkdir_with_parents(…, 0700)` in the C++ version: an existing
+/// directory counts as success, and only a file in the way is an error. The
+/// cover cache (`cover.rs`) and the save sync (`sync.rs`) use it too.
+pub(crate) fn create_private_dir(path: &Path) -> io::Result<()> {
     use std::os::unix::fs::DirBuilderExt;
     std::fs::DirBuilder::new()
         .recursive(true)

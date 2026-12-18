@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 //! 界面文字的中英文对照表。
 //!
-//! 这里没有使用 gettext：译文直接写在 [`lookup`] 的 `match` 里，键名与 C++ 版
+//! 这里没有使用 gettext：译文直接写在 `lookup` 的 `match` 里，键名与 C++ 版
 //! `I18n.cpp` 相同。用中文还是英文由 [`set_language`] 决定，启动时按
 //! `LC_ALL` → `LC_MESSAGES` → `LANG` 的顺序取系统语言，以 `zh` 开头就用中文。
 //!
@@ -11,7 +11,7 @@
 //!
 //! English and Chinese UI strings.
 //!
-//! gettext is not used: the translations live in the `match` of [`lookup`],
+//! gettext is not used: the translations live in the `match` of `lookup`,
 //! with the same keys as `I18n.cpp` in the C++ version. [`set_language`] picks
 //! the language; at startup the system language is taken from `LC_ALL`, then
 //! `LC_MESSAGES`, then `LANG`, and anything starting with `zh` selects Chinese.
