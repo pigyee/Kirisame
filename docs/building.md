@@ -152,4 +152,12 @@ python3 scripts/linux/gui-smoke.py --engine build/linux/bin/kirisame \
 
 ## 持续集成
 
-`.github/workflows/build.yml` 在每次推送和拉取请求时运行两个任务：`tests` 执行组件和插件测试，`package` 完整构建引擎并打包。全部成功时只上传 `kirisame-appimage` 和 `kirisame-deb` 两个产物；任一任务失败、取消或超时时，会上传该任务的整个工作区（`*-workspace`）用于排查。
+`.github/workflows/build.yml` 在每次推送分支和拉取请求时运行两个任务：`tests` 执行组件和插件测试，`package` 完整构建引擎并打包。全部成功时只上传 `kirisame-appimage` 和 `kirisame-deb` 两个产物；任一任务失败、取消或超时时，会上传该任务的整个工作区（`*-workspace`）用于排查。
+
+## 发布
+
+`.github/workflows/release.yml` 负责发布，并且只发成草稿：推送 `v<版本号>` 标签后，它先调用 Build 工作流完整构建一遍（测试不通过的标签不会得到 release），然后在 GitHub 上建一个与标签同名的草稿 release，附上 `kirisame-x86_64.AppImage` 和 `.deb`，说明文字是自上一个标签以来的提交列表。之后由人工补上 pacman 和 Flatpak 包（CI 不构建这两种）、写好发布说明，再在网页上点 Publish。标签带 `-rc1`、`-beta` 这类后缀时，草稿会预先勾选 pre-release。
+
+标签必须与 `CMakeLists.txt` 里 `project(kirisame VERSION …)` 的版本一致，或者只多一个 `-` 后缀，否则工作流在开头就失败，免得草稿里装着别的版本号的包。对已经存在的标签也可以手动运行它（在 "Use workflow from" 里选该标签）：已经建过的草稿会被换成新构建的文件，已发布的 release 不会被改动。
+
+所以发一版的步骤是：改 `CMakeLists.txt` 里的版本号并合并到 `main` → `git tag vX.Y.Z && git push origin vX.Y.Z` → 等 Build 全绿 → 在 Releases 页面编辑草稿并发布。

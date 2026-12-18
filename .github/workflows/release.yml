@@ -1,0 +1,103 @@
+name: Release
+
+# Pushing a tag "v<version>" builds the packages with the Build workflow and opens a DRAFT
+# release on GitHub with them.  Nothing is published automatically: the draft waits for the
+# release notes, the pre-release flag and the packages built elsewhere (pacman, Flatpak) until
+# it is published by hand.
+#
+# The tag has to match the project version in CMakeLists.txt, so that a draft never carries
+# packages named after another version.  To run this for a tag that already exists (a retry,
+# say), start the workflow by hand and pick the tag under "Use workflow from".
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check that the tag matches the project version
+        env:
+          TAG: ${{ github.ref_name }}
+          REF_TYPE: ${{ github.ref_type }}
+        run: |
+          version=$(sed -n 's/^project(kirisame VERSION \([0-9][0-9.]*\) .*/\1/p' CMakeLists.txt)
+          [ -n "$version" ] || { echo "cannot find project(... VERSION ...) in CMakeLists.txt"; exit 1; }
+          [ "$REF_TYPE" = tag ] || { echo "run this workflow on a tag, not on a $REF_TYPE"; exit 1; }
+          case "$TAG" in
+            "v$version"|"v$version-"*) echo "tag $TAG matches project version $version" ;;
+            *) echo "tag $TAG does not match project version $version in CMakeLists.txt"
+               echo "(expected v$version, or v$version with a suffix such as -rc1)"
+               exit 1 ;;
+          esac
+
+  # The whole Build workflow, tests included: a tag that fails its tests gets no release.
+  build:
+    needs: check
+    uses: ./.github/workflows/build.yml
+    permissions:
+      contents: read
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Download the packages
+        uses: actions/download-artifact@v4
+        with:
+          path: dist
+          pattern: kirisame-*
+          merge-multiple: true
+      - name: Open the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          # The notes are the commits since the previous tag; a starting point, not the text
+          # that gets published.
+          previous=$(git describe --tags --abbrev=0 --match 'v*' "$TAG^" 2>/dev/null || true)
+          {
+            if [ -n "$previous" ]; then
+              echo "Changes since $previous:"
+            else
+              echo "Changes:"
+            fi
+            echo
+            git log --no-merges --pretty='- %s (%h)' "${previous:+$previous..}$TAG"
+          } > notes.md
+
+          # A tag with a suffix such as -rc1 or -beta2 is a pre-release.
+          case "$TAG" in
+            *-*) prerelease=--prerelease ;;
+            *) prerelease= ;;
+          esac
+
+          # A draft left by an earlier run of this workflow gets the freshly built files.  A
+          # published release is never touched.
+          state=$(gh release view "$TAG" --json isDraft --jq .isDraft 2>/dev/null || echo missing)
+          case "$state" in
+            true)
+              echo "the draft for $TAG already exists, replacing its files"
+              gh release upload "$TAG" dist/* --clobber
+              ;;
+            false)
+              echo "a published release for $TAG already exists, nothing is overwritten"
+              exit 1
+              ;;
+            *)
+              gh release create "$TAG" dist/* --draft --verify-tag --title "$TAG" \
+                --notes-file notes.md $prerelease
+              ;;
+          esac
