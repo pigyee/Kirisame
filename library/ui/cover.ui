@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  封面控件：一个 GtkOverlay（图片 + 转圈）放在 GtkBox 里，GtkBox 只是外壳——gtk-rs 不
+  支持直接继承 GtkOverlay。
+  Cover widget: a GtkOverlay (picture + spinner) inside a GtkBox; the box is
+  only the outer shell, because gtk-rs does not allow subclassing GtkOverlay.
+
+  尺寸不由这个模板决定：
+    - 游戏卡片里由使用方把 hexpand 打开，高度随宽度按图片的宽高比变化；
+    - 详情页在代码里调用 set_target_size()，图片加载时就裁成固定尺寸。
+  没有图片时落到 picture 上的最小尺寸（160×240），留一块带圆角的底色。
+
+  The size is not decided here:
+    - in a game card the user of the widget turns on hexpand, and the height
+      follows the width with the image's aspect ratio;
+    - the detail page calls set_target_size(), and the image is cropped to a
+      fixed size while it loads.
+  Without an image the picture falls back on its minimum size (160×240) and
+  leaves a rounded placeholder.
+
+  修改模板后要同步修改 src/ui/cover.rs 里带 #[template_child] 的字段（按 id 对应）。
+  After changing this file, update the #[template_child] fields in
+  src/ui/cover.rs to match (they are linked by id).
+-->
+<interface>
+  <template class="Kr2Cover" parent="GtkBox">
+    <property name="orientation">vertical</property>
+    <child>
+      <object class="GtkOverlay" id="overlay">
+        <!-- 横向撑满所在的一格。Fills the grid cell horizontally. -->
+        <property name="hexpand">True</property>
+        <property name="overflow">hidden</property>
+        <property name="child">
+          <object class="GtkPicture" id="picture">
+            <!-- 裁满：保持比例、盖满整个分配到的区域，多出来的部分裁掉。
+                 Cover: keep the ratio, fill the whole allocation, crop what
+                 sticks out. -->
+            <property name="content-fit">cover</property>
+            <property name="can-shrink">True</property>
+            <property name="hexpand">True</property>
+            <property name="vexpand">True</property>
+            <property name="overflow">hidden</property>
+            <property name="width-request">160</property>
+            <property name="height-request">240</property>
+            <style>
+              <class name="kr2-cover"/>
+            </style>
+          </object>
+        </property>
+        <child type="overlay">
+          <object class="GtkSpinner" id="spinner">
+            <property name="spinning">True</property>
+            <property name="visible">False</property>
+            <property name="halign">center</property>
+            <property name="valign">center</property>
+          </object>
+        </child>
+      </object>
+    </child>
+  </template>
+</interface>

@@ -238,16 +238,42 @@ pub fn launch(
 
 /// 子进程是否还在运行。`None` 当作没在运行。
 ///
-/// 只有在开始等待这个进程（`wait_async` / `wait_future`）之后结果才有意义：
-/// GLib 在那之前一律报告"未退出"。
+/// 直接问内核：向进程发一个 0 号信号。信号发得出去（或者只是没权限发）说明进程还在，
+/// `ESRCH` 说明已经没了。没有用 GLib 的 `has_exited()`：那个函数要等进程被收尸之后才
+/// 允许调用，而游戏运行期间它一直没被收尸，调用只会得到一条 CRITICAL。
+///
+/// 已经退出、但 GLib 还没来得及收尸的进程在这里仍算"在运行"，多维持一次心跳而已；
+/// 收尸由启动时挂上的 `wait_future` 负责，完成时记录器会把这一局收尾。
 ///
 /// Whether the subprocess is still running; `None` counts as not running.
 ///
-/// The answer is only meaningful once the process is being waited for
-/// (`wait_async` / `wait_future`): before that GLib always reports "not
-/// exited".
+/// The kernel is asked directly: signal 0 is sent to the process. The signal
+/// going through (or merely being denied for lack of permission) means the
+/// process is there; `ESRCH` means it is gone. GLib's `has_exited()` is not
+/// used: it may only be called once the process has been reaped, which it
+/// never is while the game runs, so calling it only produces a CRITICAL.
+///
+/// A process that has exited but not been reaped by GLib yet still counts as
+/// running here, which keeps the heartbeat going for one more tick; reaping
+/// is the job of the `wait_future` attached at launch, and the tracker wraps
+/// the run up when it completes.
 pub fn is_running(proc: Option<&gio::Subprocess>) -> bool {
-    proc.is_some_and(|proc| !proc.has_exited() && !proc.has_signaled())
+    proc.is_some_and(|proc| {
+        // SAFETY: kill 对任意 pid 都是安全的调用，0 号信号不做什么事，只检查进程在不在。
+        // SAFETY: kill is a safe call for any pid; signal 0 does nothing but
+        // check whether the process exists.
+        // GLib 把进程号当成文字给（Unix 上是 pid，Windows 上没有）。
+        // GLib hands out the process identifier as text (the pid on Unix,
+        // nothing on Windows).
+        let Some(pid) = proc
+            .identifier()
+            .and_then(|identifier| identifier.to_string().parse::<libc::pid_t>().ok())
+        else {
+            return false;
+        };
+        let sent = unsafe { libc::kill(pid, 0) };
+        sent == 0 || std::io::Error::last_os_error().raw_os_error() == Some(libc::EPERM)
+    })
 }
 
 #[cfg(test)]
@@ -421,5 +447,26 @@ mod tests {
         assert_eq!(locate(Some(&value), &["definitely-not-a-program"]), None);
         assert_eq!(locate(None, &["definitely-not-a-program"]), None);
         let _ = std::fs::remove_dir_all(&root);
+    }
+    #[test]
+    fn a_process_is_running_until_it_exits() {
+        assert!(!is_running(None));
+        let running = gio::Subprocess::newv(
+            &[OsStr::new("sleep"), OsStr::new("30")],
+            gio::SubprocessFlags::NONE,
+        )
+        .expect("start sleep");
+        // 还没开始等待的进程也算在运行，而且不产生 GLib 的 CRITICAL。
+        // A process not being waited for yet counts as running, without a
+        // GLib CRITICAL.
+        assert!(is_running(Some(&running)));
+        let exited = gio::Subprocess::newv(&[OsStr::new("true")], gio::SubprocessFlags::NONE)
+            .expect("start true");
+        exited
+            .wait(None::<&gio::Cancellable>)
+            .expect("wait for true");
+        assert!(!is_running(Some(&exited)));
+        running.force_exit();
+        let _ = running.wait(None::<&gio::Cancellable>);
     }
 }

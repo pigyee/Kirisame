@@ -36,6 +36,8 @@
 //! final JPEG is written atomically once it is ready, so a failure on the way
 //! leaves no file behind.
 
+use std::collections::HashMap;
+use std::fmt;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -58,11 +60,29 @@ const TIMEOUT: Duration = Duration::from_secs(30);
 /// 写 JPEG 时用的质量（1 到 100）。JPEG quality used when writing (1 to 100).
 const JPEG_QUALITY: &str = "88";
 
+/// 正在下载的回调：拿到本地路径（失败时为 `None`）。
+/// A callback waiting for a download; gets the local path (`None` on failure).
+type FetchDone = Box<dyn FnOnce(Option<PathBuf>) + Send>;
+
 /// 封面缓存。一个实例对应一个目录。
 /// The cover cache. One instance per directory.
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 pub struct CoverCache {
     dir: PathBuf,
+    /// 正在下载的地址，以及等它完成的回调。克隆出来的实例共用这一份。
+    /// URLs being downloaded right now, with the callbacks waiting for them.
+    /// Clones share this one map.
+    inflight: std::sync::Arc<std::sync::Mutex<HashMap<String, Vec<FetchDone>>>>,
+}
+
+impl fmt::Debug for CoverCache {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        // 回调打印不出来，只打印目录。
+        // Callbacks cannot be printed; only the directory is.
+        f.debug_struct("CoverCache")
+            .field("dir", &self.dir)
+            .finish()
+    }
 }
 
 impl Default for CoverCache {
@@ -82,7 +102,10 @@ impl CoverCache {
     /// 使用指定目录的缓存。测试时用临时目录。
     /// A cache in a given directory; tests use a temporary one.
     pub fn in_dir(dir: impl Into<PathBuf>) -> Self {
-        Self { dir: dir.into() }
+        Self {
+            dir: dir.into(),
+            inflight: Default::default(),
+        }
     }
 
     /// 缓存目录。The cache directory.
@@ -137,13 +160,62 @@ impl CoverCache {
     /// [`CoverCache::fetch`] 的异步形式：在后台线程下载，然后在界面线程里调用
     /// `done`，参数是本地路径（失败时为 `None`）。
     ///
+    /// 同一个地址已经在下载时不再发第二个请求：`done` 排在那次下载后面，完成后拿到
+    /// 同样的结果。游戏库每刷新一次网格都会为每个缺封面的游戏调用这里，没有这一步，
+    /// 连续刷新会反复下载同一张封面。
+    ///
     /// The asynchronous form of [`CoverCache::fetch`]: downloads on a
     /// background thread, then calls `done` on the UI thread with the local
     /// path (`None` on failure).
+    ///
+    /// While the URL is already being downloaded, no second request goes out:
+    /// `done` is queued behind that download and gets the same result. The
+    /// library calls this for every game whose cover is missing each time the
+    /// grid refreshes; without this step, repeated refreshes would download
+    /// the same cover over and over.
     pub fn fetch_async(&self, url: &str, done: impl FnOnce(Option<PathBuf>) + Send + 'static) {
+        {
+            let mut inflight = self.lock_inflight();
+            if let Some(waiters) = inflight.get_mut(url) {
+                waiters.push(Box::new(done));
+                return;
+            }
+            inflight.insert(url.to_owned(), Vec::new());
+        }
         let cache = self.clone();
         let url = url.to_owned();
-        run_async(move || cache.fetch(&url), done);
+        run_async(
+            move || {
+                let path = cache.fetch(&url);
+                // 无论成败都把等待的回调一起取走。后台线程里的 panic 会让这一项留在
+                // 表里（回调不会被调用）：fetch 只做文件和网络读写，不应该 panic。
+                //
+                // The waiting callbacks are taken along either way. A panic in
+                // the background thread would leave the entry in the map (and
+                // the callbacks uncalled): fetch only reads files and the
+                // network and is not expected to panic.
+                let waiters = cache.lock_inflight().remove(&url).unwrap_or_default();
+                (path, waiters)
+            },
+            move |(path, waiters)| {
+                done(path.clone());
+                for waiter in waiters {
+                    waiter(path.clone());
+                }
+            },
+        );
+    }
+
+    /// 取出"正在下载"表并加锁。锁被毒化时直接沿用里面的数据：它只是防止重复下载
+    /// 的优化，不值得因为一次 panic 就让封面都加载不出来。
+    ///
+    /// Locks the map of downloads in flight. A poisoned lock is used as it is:
+    /// the map is only an optimization against duplicate downloads and is not
+    /// worth making every cover fail over one panic.
+    fn lock_inflight(&self) -> std::sync::MutexGuard<'_, HashMap<String, Vec<FetchDone>>> {
+        self.inflight
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
     /// 下载并整理成可以直接存进缓存的 JPEG。
@@ -531,6 +603,68 @@ mod tests {
             );
             std::thread::sleep(Duration::from_millis(5));
         }
+    }
+
+    /// 转动默认主循环，直到回调送来 `count` 个结果（超过 10 秒算失败）。
+    ///
+    /// Turns the default main loop until the callbacks have delivered
+    /// `count` results (failing after 10 seconds).
+    fn collect_results(
+        receiver: &std::sync::mpsc::Receiver<Option<PathBuf>>,
+        count: usize,
+    ) -> Vec<Option<PathBuf>> {
+        let deadline = std::time::Instant::now() + Duration::from_secs(10);
+        let mut results = Vec::new();
+        while results.len() < count {
+            while glib::MainContext::default().iteration(false) {}
+            while let Ok(path) = receiver.try_recv() {
+                results.push(path);
+            }
+            assert!(
+                std::time::Instant::now() < deadline,
+                "the callbacks never ran"
+            );
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        results
+    }
+
+    #[test]
+    fn a_cover_being_downloaded_is_not_requested_twice() {
+        let scratch = Scratch::new();
+        // 回应拖慢一点，保证第二个请求来得及排在第一个后面。
+        // The reply is slowed down so the second request is sure to arrive
+        // while the first is still running.
+        let server = CannedServer::start(vec![
+            Reply::ok(png(200, 300, false)).delayed(Duration::from_millis(300)),
+        ]);
+        let url = format!("{}/cover.png", server.url);
+        let (sender, receiver) = std::sync::mpsc::channel();
+        for _ in 0..3 {
+            let sender = sender.clone();
+            scratch.cache.fetch_async(&url, move |path| {
+                let _ = sender.send(path);
+            });
+        }
+        // 克隆出来的实例也共用同一份"正在下载"表。
+        // A clone shares the same map of downloads in flight.
+        let cloned = scratch.cache.clone();
+        let sender_clone = sender.clone();
+        cloned.fetch_async(&url, move |path| {
+            let _ = sender_clone.send(path);
+        });
+        drop(sender);
+
+        let results = collect_results(&receiver, 4);
+        assert!(results.iter().all(Option::is_some), "{results:?}");
+        // 四个回调，服务器只收到一个请求。
+        // Four callbacks, one request at the server.
+        assert_eq!(server.requests().len(), 1);
+        assert_eq!(scratch.files().len(), 1);
+        // 下载结束后表项要清掉：之后的请求走缓存，也不再排队。
+        // The entry is gone once the download ended: later calls take the
+        // cached file and are not queued any more.
+        assert!(scratch.cache.lock_inflight().is_empty());
     }
 
     #[test]

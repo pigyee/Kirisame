@@ -1,0 +1,169 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  设置页：外观、元数据来源（VNDB / TouchGal）、WebDAV 云存档、游戏默认参数、存储。
+  Settings page: appearance, metadata source (VNDB / TouchGal), WebDAV cloud
+  saves, game defaults, storage.
+
+  结构（最外层的 GtkBox 只是外壳，gtk-rs 不支持直接继承 AdwToolbarView）：
+    GtkBox
+      AdwToolbarView
+        AdwHeaderBar（顶部 / top）
+        GtkScrolledWindow            横向不滚动 / never scrolls sideways
+          AdwPreferencesPage
+            AdwPreferencesGroup × 5  每一组对应上面一项 / one group per topic
+
+  各行的标题、说明和下拉框选项都要翻译，所以模板里只有空的行，文字由
+  src/ui/settings_page.rs 填。
+  Titles, descriptions and the options of the drop-downs all need translating,
+  so the template holds empty rows only; the text is filled in by
+  src/ui/settings_page.rs.
+
+  修改模板后要同步修改 src/ui/settings_page.rs 里带 #[template_child] 的字段（按 id 对应）。
+  After changing this file, update the #[template_child] fields in
+  src/ui/settings_page.rs to match (they are linked by id).
+-->
+<interface>
+  <template class="Kr2SettingsPage" parent="GtkBox">
+    <property name="orientation">vertical</property>
+    <child>
+      <object class="AdwToolbarView" id="toolbar">
+        <child type="top">
+          <object class="AdwHeaderBar" id="header">
+            <property name="show-title">True</property>
+            <property name="title-widget">
+              <object class="AdwWindowTitle" id="title">
+                <property name="title" translatable="no">Settings</property>
+              </object>
+            </property>
+          </object>
+        </child>
+
+        <property name="content">
+          <object class="GtkScrolledWindow">
+            <property name="hscrollbar-policy">never</property>
+            <property name="child">
+              <object class="AdwPreferencesPage" id="page">
+                <property name="icon-name">preferences-system-symbolic</property>
+
+                <!-- ======================= 外观 / appearance ======================= -->
+                <child>
+                  <object class="AdwPreferencesGroup" id="appearance_group">
+                    <child>
+                      <!-- 主题：跟随系统 / 浅色 / 深色。Theme: system / light / dark. -->
+                      <object class="AdwComboRow" id="theme_row"/>
+                    </child>
+                  </object>
+                </child>
+
+                <!-- ======================= 元数据来源 / metadata ======================= -->
+                <child>
+                  <object class="AdwPreferencesGroup" id="vndb_group">
+                    <child>
+                      <object class="AdwComboRow" id="source_row"/>
+                    </child>
+                    <child>
+                      <object class="AdwEntryRow" id="token_row"/>
+                    </child>
+                    <child>
+                      <object class="AdwComboRow" id="lang_row"/>
+                    </child>
+                    <child>
+                      <object class="AdwSwitchRow" id="nsfw_row"/>
+                    </child>
+                  </object>
+                </child>
+
+                <!-- ======================= WebDAV 云存档 / cloud saves ======================= -->
+                <child>
+                  <object class="AdwPreferencesGroup" id="webdav_group">
+                    <child>
+                      <object class="AdwEntryRow" id="url_row">
+                        <property name="input-purpose">url</property>
+                      </object>
+                    </child>
+                    <child>
+                      <!-- 服务器地址下面的一行说明。A note under the server address. -->
+                      <object class="GtkLabel" id="url_tip">
+                        <property name="wrap">True</property>
+                        <property name="xalign">0</property>
+                        <property name="margin-top">6</property>
+                        <property name="margin-bottom">6</property>
+                        <style>
+                          <class name="caption"/>
+                          <class name="dim-label"/>
+                        </style>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="AdwEntryRow" id="user_row"/>
+                    </child>
+                    <child>
+                      <object class="AdwPasswordEntryRow" id="pass_row"/>
+                    </child>
+                    <child>
+                      <object class="AdwEntryRow" id="base_row"/>
+                    </child>
+                    <child>
+                      <!-- 测试连接。Test connection. -->
+                      <object class="GtkButton" id="test_button">
+                        <property name="halign">end</property>
+                        <property name="margin-top">6</property>
+                        <style>
+                          <class name="suggested-action"/>
+                        </style>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="AdwSwitchRow" id="auto_upload_row"/>
+                    </child>
+                  </object>
+                </child>
+
+                <!-- ======================= 游戏默认参数 / game defaults ======================= -->
+                <child>
+                  <object class="AdwPreferencesGroup" id="game_group">
+                    <child>
+                      <object class="AdwEntryRow" id="size_row"/>
+                    </child>
+                    <child>
+                      <object class="AdwSwitchRow" id="fullscreen_row"/>
+                    </child>
+                  </object>
+                </child>
+
+                <!-- ======================= 存储 / storage ======================= -->
+                <child>
+                  <object class="AdwPreferencesGroup" id="storage_group">
+                    <child>
+                      <!-- 封面缓存：右边是占了多少空间和"清除"按钮。
+                           Cover cache: its size and the "clear" button on the right. -->
+                      <object class="AdwActionRow" id="cache_row">
+                        <child type="suffix">
+                          <object class="GtkLabel" id="cache_size_label">
+                            <property name="valign">center</property>
+                            <style>
+                              <class name="dim-label"/>
+                            </style>
+                          </object>
+                        </child>
+                        <child type="suffix">
+                          <object class="GtkButton" id="clear_button">
+                            <property name="valign">center</property>
+                            <property name="margin-start">12</property>
+                            <style>
+                              <class name="flat"/>
+                            </style>
+                          </object>
+                        </child>
+                      </object>
+                    </child>
+                  </object>
+                </child>
+              </object>
+            </property>
+          </object>
+        </property>
+      </object>
+    </child>
+  </template>
+</interface>

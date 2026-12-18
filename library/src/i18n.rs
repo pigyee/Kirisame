@@ -160,12 +160,17 @@ fn language_for(lc_all: Option<&str>, lc_messages: Option<&str>, lang: Option<&s
     String::new()
 }
 
-/// 全部译文：键 →（中文，英文）。键名和文字与 C++ 版 `I18n.cpp` 相同，顺序也相同，
-/// 方便两边对照。只有 `batch_none_found` 是新增的，见该处的注释。
+/// 全部译文：键 →（中文，英文）。到 `error` 为止，键名、文字和顺序都与 C++ 版
+/// `I18n.cpp` 相同，方便两边对照；其间只有 `batch_none_found` 是新增的，见该处的注释。
+/// 文件末尾另有一组只属于 Rust 版界面的键（从 `lt_minute` 开始），放在最后是为了不
+/// 打乱前面的对照。
 ///
-/// Every translation: key → (Chinese, English). Keys, strings and order match
-/// `I18n.cpp` of the C++ version so the two can be compared side by side. The
-/// only addition is `batch_none_found`; see the comment there.
+/// Every translation: key → (Chinese, English). Up to `error`, keys, strings
+/// and order match `I18n.cpp` of the C++ version so the two can be compared
+/// side by side; the only addition in between is `batch_none_found`, see the
+/// comment there. At the end follows a group of keys that only the Rust UI
+/// uses (starting with `lt_minute`), kept last so as not to disturb the
+/// comparison above.
 fn lookup(key: &str) -> Option<(&'static str, &'static str)> {
     Some(match key {
         "app_title" => ("Kirisame 游戏库", "Kirisame Library"),
@@ -384,6 +389,38 @@ fn lookup(key: &str) -> Option<(&'static str, &'static str)> {
         ),
         "open_log" => ("查看日志", "View log"),
         "error" => ("错误", "Error"),
+        // ---- 以下只属于 Rust 版界面，C++ 版的 I18n.cpp 里没有对应的键。
+        // Everything below belongs to the Rust UI only; I18n.cpp of the C++
+        // version has no counterpart for these keys.
+        // 一次游玩记录不足一分钟时的时长。Length of a session under a minute.
+        "lt_minute" => ("不足 1 分钟", "under 1 min"),
+        // 详情页上游玩状态下拉框旁边的说明。Label beside the status drop-down
+        // on the detail page.
+        "status_label" => ("状态", "Status"),
+        // 详情页"窗口"弹出框里两个数值按钮的提示。Tooltips of the two spin
+        // buttons in the "Window" popover of the detail page.
+        "window_width" => ("宽度", "Width"),
+        "window_height" => ("高度", "Height"),
+        // 详情页还没有游玩记录时的一行说明。Shown on the detail page while
+        // the game has no sessions.
+        "no_sessions" => ("还没有游玩记录", "No sessions yet"),
+        // 启动时发现有游戏的路径不存在：一个列出全部的模态对话框。
+        // Shown at start-up when the path of a game is gone: one modal dialog
+        // listing all of them.
+        "missing_games_title" => ("找不到 %d 个游戏", "%d game(s) not found"),
+        "missing_games_body" => (
+            "这些游戏的位置已经不存在（所在的磁盘或网络盘可能没有挂载）：\n\n%s\n\n要把它们继续留在游戏库里吗？",
+            "The location of these games no longer exists (the disk or network drive may not be mounted):\n\n%s\n\nKeep them in the library?",
+        ),
+        "missing_games_more" => ("……还有 %d 个", "… and %d more"),
+        "missing_games_keep" => ("保留", "Keep"),
+        "missing_games_remove" => ("从游戏库移除", "Remove from library"),
+        // 没填服务器地址就点了"测试连接"。Shown when "Test connection" is
+        // clicked without a server address.
+        "webdav_not_configured" => (
+            "请先填写 WebDAV 服务器地址",
+            "Enter the WebDAV server address first",
+        ),
         _ => return None,
     })
 }

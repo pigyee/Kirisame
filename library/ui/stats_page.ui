@@ -1,0 +1,187 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  统计页：三块数字（总时长、本周、本月），一张按游戏分的时长饼图和对应的比例列表，
+  下面是最近的游玩记录。
+  Stats page: three figures (total, this week, this month), a pie chart of the
+  time per game with the matching list of shares, and the recent sessions.
+
+  结构：
+    GtkBox（纵向 / vertical）
+      AdwHeaderBar
+      GtkScrolledWindow                      横向不滚动 / never scrolls sideways
+        GtkBox（纵向 / vertical）
+          GtkBox（横向 / tiles）             三块数字 / the three figures
+          GtkLabel                           "每游戏时长" 标题 / the "time per game" heading
+          GtkBox（横向 / per-game row）      饼图 + 列表 / the pie and the list
+          GtkLabel                           "最近游玩记录" 标题 / the "recent sessions" heading
+          GtkListBox                         游玩记录 / the sessions
+
+  饼图由 src/ui/stats_page.rs 用 GtkDrawingArea 自己画；列表的行也在代码里建。
+  需要翻译的文字同样在 src/ui/stats_page.rs 里设置。
+
+  The pie is drawn by src/ui/stats_page.rs on a GtkDrawingArea, and the rows
+  of the lists are built in code. Translatable text is set from
+  src/ui/stats_page.rs as well.
+
+  修改模板后要同步修改 src/ui/stats_page.rs 里带 #[template_child] 的字段（按 id 对应）。
+  After changing this file, update the #[template_child] fields in
+  src/ui/stats_page.rs to match (they are linked by id).
+-->
+<interface>
+  <template class="Kr2StatsPage" parent="GtkBox">
+    <property name="orientation">vertical</property>
+
+    <child>
+      <object class="AdwHeaderBar" id="header">
+        <property name="show-title">True</property>
+        <property name="title-widget">
+          <object class="AdwWindowTitle" id="title">
+            <property name="title" translatable="no">Stats</property>
+          </object>
+        </property>
+      </object>
+    </child>
+
+    <child>
+      <object class="GtkScrolledWindow">
+        <property name="hscrollbar-policy">never</property>
+        <property name="child">
+          <object class="GtkBox" id="content">
+            <property name="orientation">vertical</property>
+            <property name="spacing">18</property>
+            <property name="margin-top">18</property>
+            <property name="margin-bottom">24</property>
+            <property name="margin-start">24</property>
+            <property name="margin-end">24</property>
+
+            <!-- ======================= 三块数字 / the three figures ======================= -->
+            <child>
+              <object class="GtkBox" id="tiles">
+                <property name="spacing">32</property>
+                <property name="halign">center</property>
+                <child>
+                  <object class="GtkBox" id="total_tile">
+                    <property name="orientation">vertical</property>
+                    <property name="spacing">4</property>
+                    <child>
+                      <object class="GtkLabel" id="total_value">
+                        <style>
+                          <class name="title-1"/>
+                        </style>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="GtkLabel" id="total_caption">
+                        <style>
+                          <class name="caption"/>
+                          <class name="dim-label"/>
+                        </style>
+                      </object>
+                    </child>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkBox" id="week_tile">
+                    <property name="orientation">vertical</property>
+                    <property name="spacing">4</property>
+                    <child>
+                      <object class="GtkLabel" id="week_value">
+                        <style>
+                          <class name="title-1"/>
+                        </style>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="GtkLabel" id="week_caption">
+                        <style>
+                          <class name="caption"/>
+                          <class name="dim-label"/>
+                        </style>
+                      </object>
+                    </child>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkBox" id="month_tile">
+                    <property name="orientation">vertical</property>
+                    <property name="spacing">4</property>
+                    <child>
+                      <object class="GtkLabel" id="month_value">
+                        <style>
+                          <class name="title-1"/>
+                        </style>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="GtkLabel" id="month_caption">
+                        <style>
+                          <class name="caption"/>
+                          <class name="dim-label"/>
+                        </style>
+                      </object>
+                    </child>
+                  </object>
+                </child>
+              </object>
+            </child>
+
+            <!-- ======================= 每游戏时长 / time per game ======================= -->
+            <child>
+              <object class="GtkLabel" id="per_game_heading">
+                <property name="halign">start</property>
+                <style>
+                  <class name="title-4"/>
+                </style>
+              </object>
+            </child>
+            <child>
+              <object class="GtkBox" id="per_game_row">
+                <property name="spacing">24</property>
+                <property name="valign">start</property>
+                <child>
+                  <!-- 饼图。内容在 stats_page.rs 里画。The pie; drawn in stats_page.rs. -->
+                  <object class="GtkDrawingArea" id="pie">
+                    <property name="width-request">240</property>
+                    <property name="height-request">240</property>
+                    <property name="valign">start</property>
+                  </object>
+                </child>
+                <child>
+                  <!-- 各游戏在饼图里对应的颜色和占比，行在代码里建。
+                       Colour and share of each game in the pie; rows are built
+                       in code. -->
+                  <object class="GtkListBox" id="per_game_list">
+                    <property name="selection-mode">none</property>
+                    <property name="hexpand">True</property>
+                    <property name="valign">start</property>
+                    <style>
+                      <class name="boxed-list"/>
+                    </style>
+                  </object>
+                </child>
+              </object>
+            </child>
+
+            <!-- ======================= 最近游玩记录 / recent sessions ======================= -->
+            <child>
+              <object class="GtkLabel" id="sessions_heading">
+                <property name="halign">start</property>
+                <style>
+                  <class name="title-4"/>
+                </style>
+              </object>
+            </child>
+            <child>
+              <object class="GtkListBox" id="sessions_list">
+                <property name="selection-mode">none</property>
+                <style>
+                  <class name="boxed-list"/>
+                </style>
+              </object>
+            </child>
+          </object>
+        </property>
+      </object>
+    </child>
+  </template>
+</interface>

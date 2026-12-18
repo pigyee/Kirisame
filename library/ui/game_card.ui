@@ -1,0 +1,96 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  游戏卡片：游戏库网格里的一个子项。
+  Game card: one item of the library grid.
+
+  结构：
+    GtkFlowBoxChild                     在网格里占一格，可以被选中、被激活 / one cell of the grid; can be selected and activated
+      GtkBox（纵向 / vertical）          kr2-card 样式 / the kr2-card style
+        Kr2Cover                        封面 / the cover
+        GtkBox                          名称一行：运行中圆点、名称、信息按钮 / the name line: running dot, name, info button
+        GtkLabel                       "评分 · 时长" / "rating · playtime"
+
+  需要翻译的文字（按钮提示）由 src/ui/game_card.rs 设置。
+  The translatable text (the button tooltip) is set from src/ui/game_card.rs.
+
+  修改模板后要同步修改 src/ui/game_card.rs 里带 #[template_child] 的字段（按 id 对应）。
+  After changing this file, update the #[template_child] fields in
+  src/ui/game_card.rs to match (they are linked by id).
+-->
+<interface>
+  <template class="Kr2GameCard" parent="GtkFlowBoxChild">
+    <property name="child">
+      <object class="GtkBox" id="card_box">
+        <property name="orientation">vertical</property>
+        <property name="spacing">4</property>
+        <property name="hexpand">True</property>
+        <style>
+          <class name="kr2-card"/>
+        </style>
+
+        <child>
+          <!-- 横向撑满所在的一格，高度跟着宽度按封面的宽高比走。
+               Fills the grid cell horizontally; the height follows the width
+               with the aspect ratio of the cover. -->
+          <object class="Kr2Cover" id="cover">
+            <property name="hexpand">True</property>
+          </object>
+        </child>
+
+        <child>
+          <object class="GtkBox" id="name_row">
+            <property name="spacing">4</property>
+            <property name="margin-start">2</property>
+            <property name="margin-end">2</property>
+            <child>
+              <!-- 游戏运行中才显示的小圆点（样式在 app.rs 的全局 CSS 里）。
+                   A small dot shown only while the game runs (styled by the
+                   global CSS in app.rs). -->
+              <object class="GtkLabel" id="running_dot">
+                <property name="label" translatable="no">●</property>
+                <property name="visible">False</property>
+                <property name="valign">center</property>
+                <style>
+                  <class name="kr2-running-dot"/>
+                </style>
+              </object>
+            </child>
+            <child>
+              <object class="GtkLabel" id="name">
+                <property name="hexpand">True</property>
+                <property name="ellipsize">end</property>
+                <property name="single-line-mode">True</property>
+                <style>
+                  <class name="caption-heading"/>
+                </style>
+              </object>
+            </child>
+            <child>
+              <!-- 打开详情页。Opens the detail page. -->
+              <object class="GtkButton" id="info_button">
+                <property name="icon-name">dialog-information-symbolic</property>
+                <property name="valign">center</property>
+                <property name="has-frame">False</property>
+                <style>
+                  <class name="dim-label"/>
+                </style>
+              </object>
+            </child>
+          </object>
+        </child>
+
+        <child>
+          <object class="GtkLabel" id="meta">
+            <property name="margin-start">4</property>
+            <property name="ellipsize">end</property>
+            <property name="single-line-mode">True</property>
+            <style>
+              <class name="caption"/>
+              <class name="dim-label"/>
+            </style>
+          </object>
+        </child>
+      </object>
+    </property>
+  </template>
+</interface>

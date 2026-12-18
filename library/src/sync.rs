@@ -210,23 +210,33 @@ impl SyncService {
     /// Creates the service from the settings: the WebDAV address, user name,
     /// password and remote base folder all come from there.
     pub fn from_settings(db: &Database) -> Self {
+        Self::with(
+            Self::dav_from_settings(db),
+            &settings::webdav_base(db),
+            paths::sync_tmp_dir(),
+        )
+    }
+
+    /// 按设置创建 WebDAV 客户端；没有填服务器地址时为 `None`。设置页的"测试连接"
+    /// 也用它。
+    ///
+    /// Creates the WebDAV client from the settings, or `None` without a server
+    /// address. The "test connection" button of the settings page uses it as
+    /// well.
+    pub fn dav_from_settings(db: &Database) -> Option<WebDavClient> {
         let mut address = settings::get(db, settings::keys::WEBDAV_URL, "");
         // 去掉结尾的斜杠；`WebDavClient::new` 会补上恰好一个。
         // Drop trailing slashes; `WebDavClient::new` adds exactly one back.
         while address.len() > 1 && address.ends_with('/') {
             address.pop();
         }
-        Self::with(
-            (!address.is_empty()).then(|| {
-                WebDavClient::new(
-                    &address,
-                    settings::get(db, settings::keys::WEBDAV_USER, ""),
-                    settings::get(db, settings::keys::WEBDAV_PASS, ""),
-                )
-            }),
-            &settings::webdav_base(db),
-            paths::sync_tmp_dir(),
-        )
+        (!address.is_empty()).then(|| {
+            WebDavClient::new(
+                &address,
+                settings::get(db, settings::keys::WEBDAV_USER, ""),
+                settings::get(db, settings::keys::WEBDAV_PASS, ""),
+            )
+        })
     }
 
     /// 直接给出各部分来创建服务，用于测试。

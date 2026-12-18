@@ -24,9 +24,30 @@ use crate::{db, paths, settings, ui::window::AppWindow};
 /// Application id; the app-id of the Flatpak manifest must match it.
 pub const APP_ID: &str = "io.github.pigyee.Kirisame";
 
-/// 全局样式：游戏卡片上"运行中"状态的小绿点。
-/// Global CSS: the small green dot marking a running game on its card.
-const RUNNING_DOT_CSS: &str = ".kr2-running-dot { color: #2ec27e; font-size: 9px; }";
+/// 全局样式。模板里只挂样式类名，外观集中写在这里。公开是为了让窗口冒烟测试能确认
+/// 它解析得过去。
+///
+/// - `kr2-running-dot`：游戏卡片和详情页上"运行中"的小绿点；
+/// - `kr2-cover`：封面没有图片时的一块圆角底色；
+/// - `kr2-card`：游戏卡片的内边距、圆角，以及鼠标停上去时的底色。
+///
+/// `@window_fg_color` 是 libadwaita 提供的命名颜色，浅色和深色主题下各自取值。
+///
+/// Global CSS. Templates only set style class names; the looks live here.
+/// Public so that the window smoke test can check that it parses.
+/// - `kr2-running-dot`: the small green "running" dot on cards and the
+///   detail page;
+/// - `kr2-cover`: the rounded placeholder of a cover without an image;
+/// - `kr2-card`: padding, corners and the hover background of a game card.
+///
+/// `@window_fg_color` is a named colour provided by libadwaita; it takes its
+/// own value under the light and the dark theme.
+pub const GLOBAL_CSS: &str = "
+.kr2-running-dot { color: #2ec27e; font-size: 9px; }
+.kr2-cover { background-color: alpha(@window_fg_color, 0.08); border-radius: 8px; }
+.kr2-card { padding: 6px; border-radius: 10px; transition: background-color 150ms; }
+.kr2-card:hover { background-color: alpha(@window_fg_color, 0.06); }
+";
 
 /// 程序入口调用的函数，返回进程退出码。
 /// Called by `main`; returns the exit code of the process.
@@ -84,17 +105,28 @@ fn add_actions(app: &adw::Application) {
     app.add_action(&open_log);
 }
 
-/// "activate"：创建主窗口并显示。
-/// "activate": creates the main window and shows it.
+/// "activate"：创建主窗口并显示。第一次创建窗口之后，检查有没有游戏的路径已经不在了
+/// （找到了会弹一个模态对话框，见 `AppWindow::check_missing_games`）。
+///
+/// "activate": creates the main window and shows it. After the window is
+/// created for the first time, it checks whether the path of any game is gone
+/// (a modal dialog follows if so, see `AppWindow::check_missing_games`).
 fn on_activate(app: &adw::Application) {
     install_css();
-    // 同一进程里再次 activate 时复用已有的窗口。
-    // A repeated activate within the same process reuses the existing window.
-    let window = app
+    // 同一进程里再次 activate 时复用已有的窗口；只有新建的窗口才做启动检查。
+    // A repeated activate within the same process reuses the existing
+    // window; only a newly created one runs the start-up check.
+    let existing = app
         .active_window()
-        .and_then(|window| window.downcast::<AppWindow>().ok())
-        .unwrap_or_else(|| AppWindow::new(app));
+        .and_then(|window| window.downcast::<AppWindow>().ok());
+    let (window, created) = match existing {
+        Some(window) => (window, false),
+        None => (AppWindow::new(app), true),
+    };
     window.present();
+    if created {
+        window.check_missing_games();
+    }
 }
 
 /// 用默认程序打开存档同步日志。日志还不存在时先建一个空文件。
@@ -126,7 +158,18 @@ fn install_css() {
         return;
     };
     let provider = gtk::CssProvider::new();
-    provider.load_from_string(RUNNING_DOT_CSS);
+    // 样式写错不影响使用，只是界面不好看，所以只报告、不退出。GTK 4.12 的加载函数不
+    // 返回错误，解析错误走 parsing-error 信号。
+    // A style sheet that does not parse is only a cosmetic problem, so it is
+    // reported and the app goes on. The loader of GTK 4.12 returns no error;
+    // parse errors come through the parsing-error signal.
+    provider.connect_parsing_error(|_, _section, error| {
+        eprintln!(
+            "Kirisame-Library: the global CSS does not parse: {}",
+            error.message()
+        );
+    });
+    provider.load_from_string(GLOBAL_CSS);
     gtk::style_context_add_provider_for_display(
         &display,
         &provider,

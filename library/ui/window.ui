@@ -7,7 +7,15 @@
     AdwApplicationWindow
       AdwOverlaySplitView                 窗口变窄时侧栏浮在内容上方 / the sidebar floats over the content on narrow windows
         侧栏 sidebar: GtkBox [ AdwHeaderBar（标题 / title）, GtkListBox（三项导航 / three entries）]
-        内容 content: AdwToastOverlay > AdwNavigationView > AdwNavigationPage > GtkStack（页面 / pages）
+        内容 content: AdwToastOverlay > AdwNavigationView > AdwNavigationPage > GtkStack（三个主页面 / the three main pages）
+      详情页（Kr2DetailPage）由 window.rs 推到导航栈上 / detail pages (Kr2DetailPage) are pushed onto the navigation stack by window.rs
+
+  自定义控件（类名以 Kr2 开头）先要在 src/ui/window.rs 的 class_init 里登记类型，模板才能
+  用它们；它们各自的模板和逻辑见 src/ui/ 下同名的文件。
+  Custom widgets (class names starting with Kr2) must have their types
+  registered first in class_init of src/ui/window.rs before the template can
+  use them; their templates and logic are in the files of the same names
+  under src/ui/.
 
   需要翻译的文字不写在模板里：控件构造完成后由 src/ui/window.rs 用 i18n::tr() 设置。
   Translatable strings are not written in this file: src/ui/window.rs sets them
@@ -48,15 +56,11 @@
                 <property name="margin-end">6</property>
 
                 <!--
-                  每个 GtkListBoxRow 的 name 属性与下方对应页面控件的 name 相同，
-                  选中某一项时 window.rs 按这个 name 找到页面并显示。
-                  （复合模板里不能用 <packing> 给 GtkStack 的子控件命名，所以用了
-                  控件自己的 name 属性。）
-                  The name property of each GtkListBoxRow equals the name of the
-                  matching page widget below; window.rs finds the page by that
-                  name and shows it when the entry is selected. (<packing>, the
-                  usual way to name a GtkStack child, is not available inside a
-                  composite template, hence the widget's own name property.)
+                  每个 GtkListBoxRow 的 name 属性是页面名（library / stats / settings），
+                  选中某一项时 window.rs 按这个 name 显示对应的主页面。
+                  The name property of each GtkListBoxRow is the page name
+                  (library / stats / settings); window.rs shows the matching
+                  main page when the entry is selected.
                 -->
                 <child>
                   <object class="GtkListBoxRow" id="nav_library">
@@ -159,33 +163,22 @@
                         <property name="hhomogeneous">false</property>
 
                         <!--
-                          三个主页面的占位内容，各个页面自己的控件在 M3 里加进来。
-                          Placeholder content of the three main pages; each page's
-                          own widgets are added in milestone M3.
+                          三个主页面。每个页面是自己的模板控件（src/ui/library_page.rs、
+                          stats_page.rs、settings_page.rs），切换时由 window.rs 按侧栏选中项
+                          的 name 挑一个显示。
+                          The three main pages. Each is a templated widget of its
+                          own (src/ui/library_page.rs, stats_page.rs,
+                          settings_page.rs); window.rs shows the one matching
+                          the name of the selected sidebar entry.
                         -->
                         <child>
-                          <object class="AdwStatusPage" id="page_library">
-                            <!-- name 与侧栏对应项的 name 相同，见上方说明。/ Same name as the matching sidebar entry, see above. -->
-                            <property name="name">library</property>
-                            <property name="icon-name">applications-games-symbolic</property>
-                            <property name="title" translatable="no">Library</property>
-                          </object>
+                          <object class="Kr2LibraryPage" id="library_page"/>
                         </child>
                         <child>
-                          <object class="AdwStatusPage" id="page_stats">
-                            <!-- name 与侧栏对应项的 name 相同，见上方说明。/ Same name as the matching sidebar entry, see above. -->
-                            <property name="name">stats</property>
-                            <property name="icon-name">alarm-symbolic</property>
-                            <property name="title" translatable="no">Stats</property>
-                          </object>
+                          <object class="Kr2StatsPage" id="stats_page"/>
                         </child>
                         <child>
-                          <object class="AdwStatusPage" id="page_settings">
-                            <!-- name 与侧栏对应项的 name 相同，见上方说明。/ Same name as the matching sidebar entry, see above. -->
-                            <property name="name">settings</property>
-                            <property name="icon-name">preferences-system-symbolic</property>
-                            <property name="title" translatable="no">Settings</property>
-                          </object>
+                          <object class="Kr2SettingsPage" id="settings_page"/>
                         </child>
                       </object>
                     </property>

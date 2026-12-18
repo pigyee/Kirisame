@@ -1,0 +1,98 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  游戏库页面：顶上一排搜索、排序、筛选，下面是封面卡片网格；库里没有游戏（或者搜索
+  没有结果）时换成一页说明文字。
+  Library page: search, sorting and filtering on top, the cover grid below,
+  and a page of text instead when the library is empty (or a search has no
+  results).
+
+  结构：
+    GtkBox（纵向 / vertical）
+      AdwHeaderBar                       标题 + 搜索框 + 两个下拉框 / title, search entry, two drop-downs
+      GtkStack                           二选一：说明页 或 网格 / either the status page or the grid
+        AdwStatusPage                    空库、无结果 / empty library, no results
+        GtkScrolledWindow                横向不滚动 / never scrolls sideways
+          GtkFlowBox                     卡片网格，卡片是 Kr2GameCard / the grid of Kr2GameCard cards
+
+  列数由 src/ui/library_page.rs 按可用宽度设置：min/max-children-per-line 两个属性在
+  那里会被同时改写，模板里的 2 和 12 只是初始值和上下限。
+  The column count is set from src/ui/library_page.rs from the width available;
+  min/max-children-per-line are both rewritten there, the 2 and 12 here are
+  only the initial values and the bounds.
+
+  需要翻译的文字由 src/ui/library_page.rs 设置。
+  Translatable text is set from src/ui/library_page.rs.
+
+  修改模板后要同步修改 src/ui/library_page.rs 里带 #[template_child] 的字段（按 id 对应）。
+  After changing this file, update the #[template_child] fields in
+  src/ui/library_page.rs to match (they are linked by id).
+-->
+<interface>
+  <template class="Kr2LibraryPage" parent="GtkBox">
+    <property name="orientation">vertical</property>
+
+    <!-- ======================= 顶栏 / header bar ======================= -->
+    <child>
+      <object class="AdwHeaderBar" id="header">
+        <property name="show-title">True</property>
+        <property name="title-widget">
+          <object class="AdwWindowTitle" id="title">
+            <property name="title" translatable="no">Library</property>
+          </object>
+        </property>
+        <child type="start">
+          <object class="GtkSearchEntry" id="search">
+            <property name="width-request">220</property>
+          </object>
+        </child>
+        <child type="start">
+          <!-- 排序方式。选项在代码里填（需要翻译）。Sort order; the options
+               are filled in from code (they need translating). -->
+          <object class="GtkDropDown" id="sort"/>
+        </child>
+        <child type="start">
+          <!-- 按游玩状态筛选。选项同样在代码里填。Status filter; options are
+               filled in from code as well. -->
+          <object class="GtkDropDown" id="filter"/>
+        </child>
+      </object>
+    </child>
+
+    <!-- ======================= 内容 / content ======================= -->
+    <child>
+      <object class="GtkStack" id="content">
+        <property name="vexpand">True</property>
+        <property name="transition-type">none</property>
+        <property name="vhomogeneous">False</property>
+        <property name="hhomogeneous">False</property>
+
+        <child>
+          <object class="AdwStatusPage" id="empty_page">
+            <property name="icon-name">applications-games-symbolic</property>
+            <property name="title" translatable="no">Library</property>
+          </object>
+        </child>
+
+        <child>
+          <object class="GtkScrolledWindow" id="scroller">
+            <property name="hscrollbar-policy">never</property>
+            <property name="child">
+              <object class="GtkFlowBox" id="flow">
+                <property name="selection-mode">single</property>
+                <property name="homogeneous">True</property>
+                <property name="min-children-per-line">2</property>
+                <property name="max-children-per-line">12</property>
+                <property name="column-spacing">12</property>
+                <property name="row-spacing">12</property>
+                <property name="margin-top">12</property>
+                <property name="margin-bottom">24</property>
+                <property name="margin-start">12</property>
+                <property name="margin-end">12</property>
+              </object>
+            </property>
+          </object>
+        </child>
+      </object>
+    </child>
+  </template>
+</interface>
