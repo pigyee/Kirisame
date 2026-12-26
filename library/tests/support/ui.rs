@@ -504,17 +504,15 @@ impl Scratch {
         dir
     }
 
-    /// 写一张 64×96 的纯色 PNG 当封面，返回它的路径。`shade` 取 0 到 255，决定红色的
-    /// 深浅，让测试里的几张封面分得开。
+    /// 按 `size` 写一张纯色 PNG 当封面，返回它的路径。`shade` 决定颜色深浅。
     ///
-    /// Writes a plain 64×96 PNG to use as a cover and returns its path.
-    /// `shade`, 0 to 255, picks how much red is in it, so that the covers of
-    /// a test can be told apart.
-    pub fn cover(&self, name: &str, shade: u8) -> PathBuf {
+    /// Writes a plain PNG of the given `size` and returns its path. `shade`
+    /// varies the colour so the covers can be told apart.
+    pub fn cover(&self, name: &str, size: (i32, i32), shade: u8) -> PathBuf {
         let path = self.dir.join("covers").join(format!("{name}.png"));
         std::fs::create_dir_all(path.parent().expect("the covers folder"))
             .expect("create the covers folder");
-        write_png(&path, shade);
+        write_png(&path, size, shade);
         path
     }
 }
@@ -525,10 +523,10 @@ impl Drop for Scratch {
     }
 }
 
-/// 写一张 64×96 的纯色 PNG 到 `path`。Writes a plain 64×96 PNG to `path`.
-fn write_png(path: &Path, shade: u8) {
-    let pixbuf =
-        gdk_pixbuf::Pixbuf::new(gdk_pixbuf::Colorspace::Rgb, false, 8, 64, 96).expect("a pixbuf");
+/// 按指定尺寸写纯色 PNG。Writes a plain PNG at the given size.
+fn write_png(path: &Path, (width, height): (i32, i32), shade: u8) {
+    let pixbuf = gdk_pixbuf::Pixbuf::new(gdk_pixbuf::Colorspace::Rgb, false, 8, width, height)
+        .expect("a pixbuf");
     pixbuf.fill((u32::from(shade) << 16) | 0x5b3a);
     pixbuf
         .savev(path.to_str().expect("a UTF-8 path"), "png", &[])
@@ -545,7 +543,7 @@ pub fn seed_cover(covers: &kirisame_library::cover::CoverCache, url: &str, shade
     let path = covers.path_for(url).expect("a cache path for the cover");
     std::fs::create_dir_all(path.parent().expect("the cache folder"))
         .expect("create the cache folder");
-    write_png(&path, shade);
+    write_png(&path, (64, 96), shade);
 }
 
 /// 往打开着的数据库里加一个游戏：名字是 `name`，路径是 `scratch` 里对应的游戏目录，

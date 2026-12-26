@@ -218,9 +218,21 @@
                         <property name="spacing">8</property>
                         <property name="valign">start</property>
                         <child>
-                          <object class="Kr2Cover" id="cover">
-                            <property name="width-request">200</property>
-                            <property name="height-request">300</property>
+                          <!-- 由主子控件决定显示区大小，原图不参与测量。
+                               The main child sizes the frame; the original
+                               image does not participate in measurement. -->
+                          <object class="GtkOverlay">
+                            <property name="halign">center</property>
+                            <property name="valign">start</property>
+                            <property name="child">
+                              <object class="GtkBox">
+                                <property name="width-request">200</property>
+                                <property name="height-request">300</property>
+                              </object>
+                            </property>
+                            <child type="overlay">
+                              <object class="Kr2Cover" id="cover"/>
+                            </child>
                           </object>
                         </child>
                         <child>

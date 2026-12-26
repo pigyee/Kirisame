@@ -36,17 +36,22 @@
         </style>
 
         <child>
-          <!-- 横向撑满所在的一格，高度跟着宽度按封面的宽高比走。
-               Fills the grid cell horizontally; the height follows the width
-               with the aspect ratio of the cover. -->
+          <!-- 主子控件决定封面的高度；图片和勾选框不参与测量。
+               The main child sets the cover height; the image and the check
+               box do not participate in measurement. -->
           <object class="GtkOverlay" id="cover_overlay">
             <property name="hexpand">True</property>
+            <property name="valign">start</property>
             <property name="overflow">hidden</property>
             <property name="child">
-              <object class="Kr2Cover" id="cover">
-                <property name="hexpand">True</property>
+              <object class="GtkBox">
+                <property name="width-request">160</property>
+                <property name="height-request">180</property>
               </object>
             </property>
+            <child type="overlay">
+              <object class="Kr2Cover" id="cover"/>
+            </child>
             <child type="overlay">
               <!-- 多选模式下的勾选标记。它不接收点击（点卡片本身就够了），免得一次
                    点击被算两次。

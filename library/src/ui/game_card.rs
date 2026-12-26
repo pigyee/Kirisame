@@ -121,6 +121,11 @@ mod imp {
             self.parent_constructed();
             let obj = self.obj();
 
+            // 外层叠层决定尺寸，图片不再使用默认的 160×240 最小请求。
+            // The outer overlay sets the size, not the default 160×240
+            // minimum request of the picture.
+            self.cover.set_request_size(1, 1);
+
             // 需要翻译的文字在这里设置，模板文件本身不含译文。
             // Translated text is set here; the template holds none.
             self.info_button.set_tooltip_text(Some(&tr("game_details")));

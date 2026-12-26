@@ -54,6 +54,10 @@ use kirisame_library::ui::window::BatchAction;
 
 use support::*;
 
+/// 窗口级截图的尺寸，也用作无头窗口的最小尺寸。
+/// Size of window-level snapshots and minimum size of the headless window.
+const WINDOW_SIZE: (i32, i32) = (1280, 760);
+
 /// 一组假的搜索结果：两个标题、发售日、开发商都齐全，封面地址各不相同。
 ///
 /// A batch of fake search results: two titles, a release date and a
@@ -166,6 +170,37 @@ fn wait_open(dialog: &adw::AlertDialog) {
     });
 }
 
+/// 取出封面内部实际显示图片的控件。Finds the widget that actually draws the cover image.
+fn cover_picture(widget: &gtk::Widget) -> gtk::Picture {
+    find(widget, "Kr2Cover")
+        .and_then(|cover| find(&cover, "GtkPicture"))
+        .and_then(|picture| picture.downcast().ok())
+        .expect("the cover picture")
+}
+
+/// 按游戏编号检查网格里的封面，等后台加载完成后再测量。
+///
+/// Checks the grid covers by game id, measuring after background loads finish.
+fn assert_grid_cover_heights(page: &gtk::Widget, games: &[Game]) -> i32 {
+    let cards: Vec<_> = find_all(page, "Kr2GameCard")
+        .into_iter()
+        .map(|card| card.downcast::<GameCard>().expect("a game card"))
+        .collect();
+    assert_eq!(cards.len(), games.len());
+    let mut first_width = None;
+    for card in cards {
+        let game = card.game().expect("the game in the card");
+        let picture = cover_picture(card.upcast_ref());
+        assert_eq!(picture.height(), 180, "cover height for {}", game.name);
+        assert_eq!(picture.content_fit(), gtk::ContentFit::Cover);
+        assert_eq!(picture.paintable().is_some(), !game.cover_path.is_empty());
+        if game.id == games[0].id {
+            first_width = Some(picture.width());
+        }
+    }
+    first_width.expect("the first game's cover width")
+}
+
 /// 对话框里的内容控件。The content widget of a dialog.
 fn content(dialog: &adw::AlertDialog) -> gtk::Widget {
     dialog
@@ -181,7 +216,7 @@ fn content(dialog: &adw::AlertDialog) -> gtk::Widget {
 /// layer, so most of the picture has to change. "Not blank" would not be
 /// enough here, as the window has content of its own.
 fn dialog_shot(whole: &gtk::Widget, plain: &gdk::Texture, name: &str) {
-    let image = shot(whole, name, 1200, Some(680));
+    let image = shot(whole, name, plain.width(), Some(plain.height()));
     let changed = changed_fraction(plain, &image);
     eprintln!("{name}: {:.0}% of the window changed", changed * 100.0);
     assert!(
@@ -203,9 +238,9 @@ fn pages_and_dialogs_draw_offscreen() {
         return;
     }
     scratch.open_database();
-    // 八个游戏，各带一张颜色不同的封面，网格要像样地摆满几行。
-    // Eight games, each with a cover in a different colour, so that the grid
-    // has something to lay out over a few rows.
+    // 用横图、长图和无图占位覆盖尺寸回归，其余封面用常规比例。
+    // Use a landscape cover, a tall one and a placeholder for the sizing
+    // regression; the remaining covers have a conventional aspect ratio.
     let names = [
         "Saya no Uta",
         "[221222][nitroplus]沙耶の唄",
@@ -220,7 +255,13 @@ fn pages_and_dialogs_draw_offscreen() {
         .iter()
         .enumerate()
         .map(|(index, name)| {
-            let cover = scratch.cover(&format!("cover-{index}"), (30 + index * 22) as u8);
+            let size = match index {
+                0 => (320, 120),
+                1 => (120, 480),
+                2 => return add_game(&scratch, name, None),
+                _ => (64, 96),
+            };
+            let cover = scratch.cover(&format!("cover-{index}"), size, (30 + index * 22) as u8);
             add_game(&scratch, name, Some(&cover))
         })
         .collect();
@@ -231,14 +272,11 @@ fn pages_and_dialogs_draw_offscreen() {
         // the test; the former owns the Broadway daemon.
         let _headless = headless;
         let window = AppWindow::new(app);
-        // Broadway 在无浏览器时给窗口的默认表面较小；留出侧栏和四列卡片的最小宽度，免得
-        // AdwOverlaySplitView 在截图准备阶段报告内容被挤出窗口。
-        // Broadway gives a smaller default surface without a browser; leave
-        // room for the sidebar and four card columns so AdwOverlaySplitView
-        // does not report an over-wide child while the snapshot is prepared.
-        window.set_default_size(1200, 760);
-        window.set_width_request(1200);
-        window.set_height_request(760);
+        // 无浏览器时 Broadway 的默认表面较小；保留侧栏和网格所需的空间。
+        // Broadway defaults to a smaller surface without a browser; reserve
+        // enough room for the sidebar and the grid.
+        window.set_default_size(WINDOW_SIZE.0, WINDOW_SIZE.1);
+        window.set_size_request(WINDOW_SIZE.0, WINDOW_SIZE.1);
         // 真的把窗口显示出来（只在看不见的 Broadway 显示上），控件才会被映射。
         // Really show the window (on the invisible Broadway display
         // only); that is what maps the widgets.
@@ -260,13 +298,20 @@ fn pages_and_dialogs_draw_offscreen() {
         // Library page.
         window.switch_page("library");
         window.refresh_library();
-        // 封面在后台线程里解码，等它们回来；再等一帧，新画的卡片才带上样式。
-        // Covers are decoded on a background thread; wait for them. One
-        // frame more, so that the new cards carry their styles.
-        pump(300);
+        let library = page("Kr2LibraryPage");
+        let pictures: Vec<_> = find_all(&library, "Kr2GameCard")
+            .iter()
+            .map(cover_picture)
+            .collect();
+        pump_until("the grid covers load", Duration::from_secs(10), || {
+            pictures.iter().filter(|p| p.paintable().is_some()).count() == games.len() - 1
+        });
         wait_for_frame(&root);
-        shot(&page("Kr2LibraryPage"), "library", 1200, Some(680));
-        content_takes_the_height(&page("Kr2LibraryPage"), "GtkScrolledWindow", 680);
+        shot(&library, "library", 1200, Some(680));
+        content_takes_the_height(&library, "GtkScrolledWindow", 680);
+        let wide_cover = assert_grid_cover_heights(&library, &games);
+        shot(&library, "library-narrow", 1160, Some(680));
+        assert_ne!(assert_grid_cover_heights(&library, &games), wide_cover);
 
         // ---- 多选模式 --------------------------------------------------------
         // Selection mode.
@@ -301,9 +346,9 @@ fn pages_and_dialogs_draw_offscreen() {
         // Icons load asynchronously, so in a first image the buttons of
         // the header bar have no icon yet. Draw one to throw away, let
         // the icons come, then draw the one that stays.
-        let _ = snapshot(&whole, 1200, 680);
+        let _ = snapshot(&whole, WINDOW_SIZE.0, WINDOW_SIZE.1);
         pump(300);
-        let plain = shot(&whole, "window", 1200, Some(680));
+        let plain = shot(&whole, "window", WINDOW_SIZE.0, Some(WINDOW_SIZE.1));
 
         // 添加游戏。Add Game.
         let dialog = window.show_add_game_dialog();
@@ -431,8 +476,19 @@ fn pages_and_dialogs_draw_offscreen() {
         shot(&page("Kr2SettingsPage"), "settings", 760, Some(620));
         content_takes_the_height(&page("Kr2SettingsPage"), "AdwPreferencesPage", 620);
         window.open_detail(&games[0]);
-        pump(300);
+        let detail = page("Kr2DetailPage");
+        let picture = cover_picture(&detail);
+        pump_until("the detail cover loads", Duration::from_secs(10), || {
+            picture.paintable().is_some()
+        });
         wait_for_frame(&root);
-        shot(&page("Kr2DetailPage"), "detail", 900, Some(640));
+        shot(&detail, "detail", 900, Some(640));
+        assert_eq!(picture.content_fit(), gtk::ContentFit::Contain);
+        assert_eq!((picture.width(), picture.height()), (200, 300));
+        let paintable = picture.paintable().expect("the original cover");
+        assert_eq!(
+            (paintable.intrinsic_width(), paintable.intrinsic_height()),
+            (320, 120)
+        );
     });
 }

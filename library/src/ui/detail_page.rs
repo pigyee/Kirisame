@@ -50,11 +50,6 @@ use crate::ui::common::{
     update_game,
 };
 
-/// 详情页封面的尺寸（像素）。Size of the cover on the detail page, in pixels.
-const COVER_WIDTH: i32 = 200;
-/// 封面高度。Cover height.
-const COVER_HEIGHT: i32 = 300;
-
 /// 窗口尺寸允许的范围（像素）。Range allowed for the window size, in pixels.
 const MIN_WINDOW_SIDE: i32 = 320;
 /// 最大边长。Largest side.
@@ -316,10 +311,11 @@ mod imp {
                 "status_0", "status_1", "status_2", "status_3",
             ])));
 
-            // 封面加载时就裁成固定尺寸，控件的自然尺寸正好是它。
-            // The cover is cropped to a fixed size while loading, so that is
-            // exactly the natural size of the widget.
-            self.cover.set_target_size(COVER_WIDTH, COVER_HEIGHT);
+            // 外层叠层限住显示区；完整原图等比放进去，不在解码时裁剪。
+            // The outer overlay bounds the frame; fit the entire image
+            // proportionally without cropping at decode time.
+            self.cover.set_request_size(1, 1);
+            self.cover.set_content_fit(gtk::ContentFit::Contain);
 
             // 开始游戏、上传、下载都要经过主窗口（它持有计时器，提示条也从它发出）。
             // Play, upload and download all go through the main window (it

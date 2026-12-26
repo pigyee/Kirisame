@@ -1,17 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-//! 封面控件：一张按"裁满"方式显示的封面图，加载期间在中间转一个圈。
+//! 封面控件：等比显示的封面图，加载期间在中间转一个圈。
 //!
 //! 图片在后台线程解码，回到界面线程后才变成 `GdkTexture` 显示出来（`GdkTexture` 只能
 //! 在主线程创建）。每次加载带一个"代数"：连续设置两次路径时只有最后一次的结果会
 //! 显示，较早的结果晚到也盖不掉它。
 //!
-//! 控件不决定自己的尺寸，由使用方决定：
-//! - 游戏卡片里它横向撑满，高度随宽度按图片的宽高比变化（没有图片时落到最小尺寸
-//!   160×240 上）；
-//! - 详情页用 [`Cover::set_target_size`] 让图片在加载时先缩放并裁剪成固定的尺寸，
-//!   控件的自然尺寸就正好是这个数。
+//! 卡片和详情页都从外层限制显示区域。卡片默认裁满，详情页等比显示完整的图；搜索结果
+//! 用 [`Cover::set_target_size`] 在加载时裁出缩略图。
 //!
-//! The cover widget: a cover image drawn "cover" style, with a spinner in the
+//! The cover widget: a proportionally displayed image, with a spinner in the
 //! middle while it loads.
 //!
 //! The image is decoded on a background thread and becomes a `GdkTexture` back
@@ -20,13 +17,9 @@
 //! the result of the last load is shown; an earlier result arriving late
 //! cannot overwrite it.
 //!
-//! The widget does not decide its own size; the user of it does:
-//! - in a game card it fills the width and its height follows the image's
-//!   aspect ratio (falling back on the minimum size of 160×240 without an
-//!   image);
-//! - the detail page calls [`Cover::set_target_size`], so the image is scaled
-//!   and cropped to a fixed size while loading and the widget's natural size
-//!   is exactly that.
+//! The card and the detail page bound their cover areas from outside. Cards
+//! crop to fill by default; the detail page fits the whole image. Search
+//! results crop thumbnails while loading with [`Cover::set_target_size`].
 
 use std::cell::{Cell, RefCell};
 use std::path::PathBuf;
@@ -119,13 +112,17 @@ impl Cover {
         self.imp().target.set((width.max(0), height.max(0)));
     }
 
-    /// 把封面占的最小尺寸设成 `width` × `height`。模板里给的是卡片用的大小；当缩略图
-    /// 用（比如搜索结果的旁边）时改小它，否则一行会被撑到 240 像素高。
+    /// 设置原图在显示区域里的适配方式，不改变解码时的尺寸。
     ///
-    /// Sets the minimum size the cover takes to `width` × `height`. The
-    /// template gives the size for cards; make it smaller to use the widget
-    /// as a thumbnail (next to a search result, say), or a row gets stretched
-    /// to 240 pixels high.
+    /// Sets how the image fits its display area, without changing the decode size.
+    pub(crate) fn set_content_fit(&self, fit: gtk::ContentFit) {
+        self.imp().picture.set_content_fit(fit);
+    }
+
+    /// 把封面占的最小尺寸设成 `width` × `height`，供外层限定尺寸或用作缩略图时调整。
+    ///
+    /// Sets the minimum size the cover takes to `width` × `height`, for
+    /// a bounded frame or a thumbnail.
     pub fn set_request_size(&self, width: i32, height: i32) {
         let imp = self.imp();
         imp.picture.set_width_request(width.max(1));
