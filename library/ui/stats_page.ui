@@ -43,7 +43,11 @@
     </child>
 
     <child>
+      <!-- 撑满顶栏下面的整块高度；不设的话 GtkBox 只给它最小高度。
+           Fills the whole height below the header bar; without it the GtkBox
+           gives it only its minimum height. -->
       <object class="GtkScrolledWindow">
+        <property name="vexpand">True</property>
         <property name="hscrollbar-policy">never</property>
         <property name="child">
           <object class="GtkBox" id="content">

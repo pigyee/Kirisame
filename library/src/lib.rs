@@ -18,6 +18,7 @@
 //! | [`webdav`] | WebDAV 客户端 | `WebDavClient.cpp` |
 //! | [`sync`] | 存档打包与云端同步 | `SyncService.cpp` |
 //! | [`launcher`] | 查找、启动引擎 | `GameLauncher.cpp` |
+//! | [`scanner`] | 添加游戏时在磁盘上找游戏、猜标题 | `AddGameDialog.cpp`、`BatchImportDialog.cpp` 里的那部分 |
 //! | [`playtime`] | 游玩时长记录 | `PlaytimeTracker.cpp` |
 //! | [`ui`] | 界面（GtkBuilder 模板 + Rust） | `AppWindow.cpp`、各页面、各对话框 |
 //! | [`app`] | 应用对象与启动流程 | `main.cpp` |
@@ -53,6 +54,7 @@
 //! | [`webdav`] | WebDAV client | `WebDavClient.cpp` |
 //! | [`sync`] | Packing saves and syncing them to the cloud | `SyncService.cpp` |
 //! | [`launcher`] | Finding and launching the engines | `GameLauncher.cpp` |
+//! | [`scanner`] | Finding games on disk and guessing titles when adding | that part of `AddGameDialog.cpp`, `BatchImportDialog.cpp` |
 //! | [`playtime`] | Playtime tracking | `PlaytimeTracker.cpp` |
 //! | [`ui`] | The UI (GtkBuilder templates + Rust) | `AppWindow.cpp`, the pages and dialogs |
 //! | [`app`] | Application object and start-up | `main.cpp` |
@@ -78,6 +80,7 @@ pub mod meta;
 pub mod model;
 pub mod paths;
 pub mod playtime;
+pub mod scanner;
 pub mod settings;
 pub mod sync;
 pub mod touchgal;

@@ -2,9 +2,9 @@
 //! 游戏详情页：大封面、标题、游玩状态、几行资料、简介和游玩记录；顶栏上是可以改的
 //! 窗口参数和存档范围，封面下面是开始游戏和上传/下载存档。
 //!
-//! 页面是一个 `AdwNavigationPage`，由 [`AppWindow::open_detail`] 创建并推到导航栈上。
-//! 模板在 `ui/detail_page.ui`，控件是固定的：[`DetailPage::set_game`] 只往里填内容，
-//! 不把控件重建一遍。
+//! 页面是一个 `AdwNavigationPage`，由主窗口创建并推到导航栈上
+//! （[`crate::ui::window::AppWindow::open_detail`]）。模板在 `ui/detail_page.ui`，控件是
+//! 固定的：[`DetailPage::set_game`] 只往里填内容，不把控件重建一遍。
 //!
 //! 往控件里填内容的时候（`filling` 为真）它们发出的信号不再写回数据库，所以状态、
 //! 窗口尺寸这些设置的信号处理都很短。页面需要主窗口时顺着控件树往上找
@@ -18,10 +18,11 @@
 //! and the save scope, and below the cover sit the play button and
 //! upload/download saves.
 //!
-//! The page is an `AdwNavigationPage`; [`AppWindow::open_detail`] creates it
-//! and pushes it onto the navigation stack. The template is
-//! `ui/detail_page.ui` and its widgets are fixed: [`DetailPage::set_game`]
-//! only fills in content instead of rebuilding them.
+//! The page is an `AdwNavigationPage`;
+//! [`crate::ui::window::AppWindow::open_detail`] creates it and pushes it
+//! onto the navigation stack. The template is `ui/detail_page.ui` and its
+//! widgets are fixed: [`DetailPage::set_game`] only fills in content instead
+//! of rebuilding them.
 //!
 //! While content is being filled in (`filling` is set), signals of the
 //! widgets are not written back to the database, which keeps the handlers
@@ -48,6 +49,7 @@ use crate::ui::common::{
     format_duration, format_playtime, row_label, send_weak, store_cover_path, string_list,
     update_game,
 };
+
 /// 详情页封面的尺寸（像素）。Size of the cover on the detail page, in pixels.
 const COVER_WIDTH: i32 = 200;
 /// 封面高度。Cover height.
@@ -157,6 +159,8 @@ mod imp {
     pub struct DetailPage {
         #[template_child]
         pub site_link: TemplateChild<gtk::LinkButton>,
+        #[template_child]
+        pub match_button: TemplateChild<gtk::Button>,
         #[template_child]
         pub window_button: TemplateChild<gtk::MenuButton>,
         #[template_child]
@@ -437,6 +441,25 @@ mod imp {
                     if let Some(window) = ancestor_window(&obj) {
                         window.toast(&tr("ok"));
                     }
+                }
+            ));
+
+            // 重新匹配元数据：打开搜索对话框，选定的条目由主窗口写回。
+            //
+            // Matching metadata again opens the search dialog; the main
+            // window writes the picked entry back.
+            self.match_button.set_tooltip_text(Some(&tr("match_meta")));
+            self.match_button.connect_clicked(glib::clone!(
+                #[weak_allow_none]
+                obj,
+                move |_| {
+                    let Some(obj) = obj else {
+                        return;
+                    };
+                    let (Some(window), Some(game)) = (ancestor_window(&obj), obj.game()) else {
+                        return;
+                    };
+                    window.show_match_dialog(game.id);
                 }
             ));
 

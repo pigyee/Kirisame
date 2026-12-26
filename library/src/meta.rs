@@ -202,6 +202,39 @@ pub fn search(db: &Database, query: &str, limit: usize) -> Result<Vec<MetaEntry>
     search_from(current(db), db, query, limit)
 }
 
+/// 按设置里的来源建好的一次搜索。客户端在借数据库的时候建好（token、标题语言都在
+/// 里面），之后 [`Searcher::search`] 联网时不用再碰数据库，可以整个搬到后台线程。
+///
+/// One search with its client built from the source in the settings. The
+/// client is built while the database is borrowed (token and title language
+/// are in there); [`Searcher::search`] then needs no database while it is on
+/// the network, so the whole searcher can move to a background thread.
+pub enum Searcher {
+    Vndb(VndbClient),
+    TouchGal(TouchGalClient),
+}
+
+impl Searcher {
+    /// 按 `source` 建客户端。Builds the client for `source`.
+    pub fn new(source: Source, db: &Database) -> Self {
+        match source {
+            Source::Vndb => Self::Vndb(VndbClient::from_settings(db)),
+            Source::TouchGal => Self::TouchGal(TouchGalClient::new()),
+        }
+    }
+
+    /// 按标题搜索，最多 `limit` 条。同步函数，放到后台线程调用。
+    ///
+    /// Searches by title, at most `limit` entries. Synchronous; call it on a
+    /// background thread.
+    pub fn search(&self, query: &str, limit: usize) -> Result<Vec<MetaEntry>, String> {
+        match self {
+            Self::Vndb(client) => client.search(query, limit),
+            Self::TouchGal(client) => client.search(query, limit),
+        }
+    }
+}
+
 /// 用指定的来源搜索。[`search`] 的可测试形式。
 ///
 /// Searches with a given source. The testable form of [`search`].
@@ -211,10 +244,7 @@ pub fn search_from(
     query: &str,
     limit: usize,
 ) -> Result<Vec<MetaEntry>, String> {
-    match source {
-        Source::Vndb => VndbClient::from_settings(db).search(query, limit),
-        Source::TouchGal => TouchGalClient::new().search(query, limit),
-    }
+    Searcher::new(source, db).search(query, limit)
 }
 
 /// 按 VNDB 编号精确查询。同步函数，放到后台线程调用。

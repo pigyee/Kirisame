@@ -4,11 +4,18 @@
   Game card: one item of the library grid.
 
   结构：
-    GtkFlowBoxChild                     在网格里占一格，可以被选中、被激活 / one cell of the grid; can be selected and activated
+    GtkFlowBoxChild                     在网格里占一格，可以被激活 / one cell of the grid; can be activated
       GtkBox（纵向 / vertical）          kr2-card 样式 / the kr2-card style
-        Kr2Cover                        封面 / the cover
+        GtkOverlay                      封面上叠着一个勾选框 / a check box lying over the cover
+          Kr2Cover                      封面 / the cover
+          GtkCheckButton                只在多选模式下显示 / only shown in selection mode
         GtkBox                          名称一行：运行中圆点、名称、信息按钮 / the name line: running dot, name, info button
         GtkLabel                       "评分 · 时长" / "rating · playtime"
+
+  多选模式下点卡片上任何一处都是勾选或取消勾选，勾选框只是个指示，见
+  src/ui/game_card.rs。
+  In selection mode a click anywhere on the card checks or unchecks it; the
+  check box is only the indicator, see src/ui/game_card.rs.
 
   需要翻译的文字（按钮提示）由 src/ui/game_card.rs 设置。
   The translatable text (the button tooltip) is set from src/ui/game_card.rs.
@@ -32,8 +39,30 @@
           <!-- 横向撑满所在的一格，高度跟着宽度按封面的宽高比走。
                Fills the grid cell horizontally; the height follows the width
                with the aspect ratio of the cover. -->
-          <object class="Kr2Cover" id="cover">
+          <object class="GtkOverlay" id="cover_overlay">
             <property name="hexpand">True</property>
+            <property name="overflow">hidden</property>
+            <property name="child">
+              <object class="Kr2Cover" id="cover">
+                <property name="hexpand">True</property>
+              </object>
+            </property>
+            <child type="overlay">
+              <!-- 多选模式下的勾选标记。它不接收点击（点卡片本身就够了），免得一次
+                   点击被算两次。
+                   The check mark of selection mode. It takes no clicks itself
+                   (clicking the card is enough), so that one click is not
+                   counted twice. -->
+              <object class="GtkCheckButton" id="check">
+                <property name="visible">False</property>
+                <property name="halign">start</property>
+                <property name="valign">start</property>
+                <property name="margin-start">6</property>
+                <property name="margin-top">6</property>
+                <property name="focusable">False</property>
+                <property name="can-target">False</property>
+              </object>
+            </child>
           </object>
         </child>
 

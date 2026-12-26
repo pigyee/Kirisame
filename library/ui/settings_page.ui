@@ -26,7 +26,11 @@
   <template class="Kr2SettingsPage" parent="GtkBox">
     <property name="orientation">vertical</property>
     <child>
+      <!-- 撑满整块高度；GtkBox 只把多余的高度给设了 vexpand 的子控件。
+           Fills the whole height; a GtkBox only gives spare height to children
+           with vexpand. -->
       <object class="AdwToolbarView" id="toolbar">
+        <property name="vexpand">True</property>
         <child type="top">
           <object class="AdwHeaderBar" id="header">
             <property name="show-title">True</property>

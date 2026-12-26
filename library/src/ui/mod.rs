@@ -10,9 +10,12 @@
 //! | --- | --- | --- |
 //! | `common` | 各页面共用的小工具：格式化、确认对话框、封面加载、找到主窗口 | 无 |
 //! | `cover` | 封面控件（图片 + 加载转圈） | `cover.ui` |
-//! | `game_card` | 游戏库里的一张卡片 | `game_card.ui` |
-//! | `library_page` | 游戏库页：搜索、排序、筛选、卡片网格 | `library_page.ui` |
+//! | `game_card` | 游戏库里的一张卡片（多选时带勾选框） | `game_card.ui` |
+//! | `library_page` | 游戏库页：搜索、排序、筛选、卡片网格、多选模式 | `library_page.ui` |
 //! | `detail_page` | 游戏详情页（推到导航栈上） | `detail_page.ui` |
+//! | `match_pane` | 搜索元数据并选定一条的面板 | `match_pane.ui` |
+//! | `add_game_dialog` | "添加游戏"对话框的内容 | `add_game_dialog.ui` |
+//! | `batch_import_dialog` | "批量导入"对话框的内容 | `batch_import_dialog.ui` |
 //! | `stats_page` | 统计页：数字、饼图、游玩记录 | `stats_page.ui` |
 //! | `settings_page` | 设置页 | `settings_page.ui` |
 //! | `window` | 主窗口：把页面装在一起，持有计时器和封面缓存 | `window.ui` |
@@ -43,9 +46,12 @@
 //! | --- | --- | --- |
 //! | `common` | Helpers shared by the pages: formatting, the confirmation dialog, cover loading, finding the main window | none |
 //! | `cover` | The cover widget (image + loading spinner) | `cover.ui` |
-//! | `game_card` | One card of the library grid | `game_card.ui` |
-//! | `library_page` | Library page: search, sorting, filtering, the card grid | `library_page.ui` |
+//! | `game_card` | One card of the library grid (with a check box in selection mode) | `game_card.ui` |
+//! | `library_page` | Library page: search, sorting, filtering, the card grid, selection mode | `library_page.ui` |
 //! | `detail_page` | Game detail page (pushed onto the navigation stack) | `detail_page.ui` |
+//! | `match_pane` | The metadata search-and-pick pane | `match_pane.ui` |
+//! | `add_game_dialog` | Content of the Add Game dialog | `add_game_dialog.ui` |
+//! | `batch_import_dialog` | Content of the Import in Bulk dialog | `batch_import_dialog.ui` |
 //! | `stats_page` | Stats page: figures, pie chart, sessions | `stats_page.ui` |
 //! | `settings_page` | Settings page | `settings_page.ui` |
 //! | `window` | Main window: holds the pages, the playtime tracker and the cover cache | `window.ui` |
@@ -70,11 +76,30 @@
 //!   carry the weak reference handed out by `common::send_weak`; upgrade it
 //!   before touching any widget.
 
+/// 对话框的内容控件是公开的：集成测试要从窗口弹出的 `AdwAlertDialog` 上取回它们
+/// （`extra_child`），往里填内容。
+///
+/// The content widgets of the dialogs are public: integration tests get
+/// them back from the `AdwAlertDialog` the window shows (`extra_child`) to
+/// fill them in.
+pub mod add_game_dialog;
+pub mod batch_import_dialog;
 pub(crate) mod common;
 pub(crate) mod cover;
 pub(crate) mod detail_page;
-pub(crate) mod game_card;
+/// 游戏卡片是多选模式下被勾选的东西，所以是公开的，集成测试要能勾它。
+///
+/// Cards are what gets checked in selection mode, hence public: the
+/// integration tests need to check them.
+pub mod game_card;
 pub(crate) mod library_page;
+/// 搜索面板是"匹配元数据"对话框的全部内容，所以也是公开的：集成测试要从那个对话框上
+/// 取回它，往里填结果。
+///
+/// The search pane is the whole content of the Match metadata dialog, hence
+/// public too: integration tests get it back from that dialog to fill in
+/// results.
+pub mod match_pane;
 pub(crate) mod settings_page;
 pub(crate) mod stats_page;
 pub mod window;
@@ -163,7 +188,7 @@ mod tests {
             .filter(|path| path.extension().is_some_and(|extension| extension == "ui"))
             .collect();
         templates.sort();
-        assert!(templates.len() >= 7, "{templates:?}");
+        assert!(templates.len() >= 10, "{templates:?}");
         for path in templates {
             let text = read(&path);
             let document = parse(&path, &text);
@@ -190,12 +215,15 @@ mod tests {
         // Every module with a template is checked; a misspelled field fails
         // here instead of panicking when the window is created.
         for module in [
+            "add_game_dialog",
+            "batch_import_dialog",
             "cover",
+            "detail_page",
             "game_card",
             "library_page",
-            "detail_page",
-            "stats_page",
+            "match_pane",
             "settings_page",
+            "stats_page",
             "window",
         ] {
             let ids = template_ids(module);

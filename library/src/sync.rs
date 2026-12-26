@@ -596,6 +596,143 @@ pub fn delete_remote_saves_async(game: Game, done: impl FnOnce(SyncOutcome) + Se
     run_async(move || service.delete_remote_saves(&game), done);
 }
 
+/// 对一批游戏要做的同一件事：上传、下载，或者删掉云端、本地的存档。
+///
+/// One thing to do to a whole batch of games: upload, download, or delete
+/// the saves on the cloud or on this computer.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BatchOp {
+    Upload,
+    Download,
+    DeleteRemote,
+    DeleteLocal,
+}
+
+impl BatchOp {
+    /// 写进同步日志的动作名。The name written to the sync log.
+    fn log_name(self) -> &'static str {
+        match self {
+            Self::Upload => "upload",
+            Self::Download => "download",
+            Self::DeleteRemote => "delete-remote",
+            Self::DeleteLocal => "delete-local",
+        }
+    }
+
+    /// 是否要连 WebDAV 服务器。Whether the WebDAV server is needed.
+    fn uses_remote(self) -> bool {
+        !matches!(self, Self::DeleteLocal)
+    }
+}
+
+/// 批量操作的结果：成了几个、败了几个。每条失败的原因在同步日志里。
+///
+/// The outcome of a batch: how many succeeded and how many failed. The
+/// reason of each failure is in the sync log.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct BatchResult {
+    pub ok: usize,
+    pub failed: usize,
+}
+
+/// 在后台对 `games` 逐个执行 `op`，一个接一个，每个都记进同步日志，全部做完后把
+/// 总数交给 `done`（在界面线程上）。
+///
+/// 一个游戏失败不影响后面的游戏。
+///
+/// Runs `op` on every one of `games` in the background, one after another,
+/// logs each to the sync log and hands the totals to `done` (on the UI
+/// thread).
+///
+/// A failing game does not stop the ones after it.
+pub fn run_batch_async(
+    games: Vec<Game>,
+    op: BatchOp,
+    done: impl FnOnce(BatchResult) + Send + 'static,
+) {
+    // 只删本地存档时用不着服务器，也就不碰数据库。
+    //
+    // Deleting local saves needs no server, so the database is not touched.
+    if !op.uses_remote() {
+        run_async(move || run_local_batch(&games, op), done);
+        return;
+    }
+    // 客户端在借数据库的一小会儿里建好，之后联网时不再占着数据库。
+    //
+    // The client is built while the database is borrowed and is not held
+    // during the network calls.
+    let Some(service) = crate::db::with_shared(SyncService::from_settings) else {
+        on_main(move || {
+            done(BatchResult {
+                ok: 0,
+                failed: games.len(),
+            })
+        });
+        return;
+    };
+    run_async(move || run_remote_batch(&service, &games, op), done);
+}
+
+/// [`run_batch_async`] 里不连服务器的部分。The part of [`run_batch_async`]
+/// that needs no server.
+fn run_local_batch(games: &[Game], op: BatchOp) -> BatchResult {
+    let log_path = paths::sync_log_path();
+    let mut result = BatchResult::default();
+    for game in games {
+        // 走到这里时 `op` 只可能是 DeleteLocal。
+        // `op` can only be DeleteLocal here.
+        let outcome = match op {
+            BatchOp::DeleteLocal => delete_local_saves(game),
+            _ => continue,
+        };
+        count_and_log(&log_path, game, op, &outcome, &mut result);
+    }
+    result
+}
+
+/// [`run_batch_async`] 里要连服务器的部分。The part of [`run_batch_async`]
+/// that talks to the server.
+fn run_remote_batch(service: &SyncService, games: &[Game], op: BatchOp) -> BatchResult {
+    let log_path = paths::sync_log_path();
+    let mut result = BatchResult::default();
+    for game in games {
+        let outcome = match op {
+            BatchOp::Upload => service.sync(&SharedStore, game, Direction::Upload),
+            BatchOp::Download => service.sync(&SharedStore, game, Direction::Download),
+            BatchOp::DeleteRemote => service.delete_remote_saves(game),
+            // 本地删除不连服务器，走不到这里。
+            // Local deletion needs no server and never comes here.
+            BatchOp::DeleteLocal => continue,
+        };
+        count_and_log(&log_path, game, op, &outcome, &mut result);
+    }
+    result
+}
+
+/// 把一个游戏的结果记进同步日志并计数。写日志失败只打印，不影响计数。
+///
+/// Logs the outcome of one game to the sync log and counts it. A failing log
+/// write is only printed and does not affect the count.
+fn count_and_log(
+    log_path: &Path,
+    game: &Game,
+    op: BatchOp,
+    outcome: &SyncOutcome,
+    result: &mut BatchResult,
+) {
+    if let Err(error) = append_op_log(log_path, game, op.log_name(), outcome) {
+        eprintln!(
+            "kirisame-library: cannot write {}: {error}",
+            log_path.display()
+        );
+    }
+    if outcome.ok {
+        result.ok += 1;
+    } else {
+        result.failed += 1;
+    }
+}
+
 /// 往同步日志里追加一条记录：每次同步一行，后面缩进跟着各条说明。
 ///
 /// Appends one entry to the sync log: a line per sync, followed by its
@@ -611,6 +748,21 @@ pub fn append_sync_log(
     direction: Direction,
     outcome: &SyncOutcome,
 ) -> io::Result<()> {
+    append_op_log(path, game, direction.as_str(), outcome)
+}
+
+/// [`append_sync_log`] 的一般形式：`action` 是写进日志的动作名（`upload`、
+/// `delete-local` 之类），给既不是上传也不是下载的操作用。
+///
+/// The general form of [`append_sync_log`]: `action` is the name written to
+/// the log (`upload`, `delete-local`, ...) for operations that are neither
+/// an upload nor a download.
+pub fn append_op_log(
+    path: &Path,
+    game: &Game,
+    action: &str,
+    outcome: &SyncOutcome,
+) -> io::Result<()> {
     let mut file = OpenOptions::new().create(true).append(true).open(path)?;
     let result = if outcome.ok {
         format!("ok, {} file(s)", outcome.transferred)
@@ -621,7 +773,7 @@ pub fn append_sync_log(
         file,
         "[{}] {} game #{} ({}) -> {result}",
         local_timestamp(),
-        direction.as_str(),
+        action,
         game.id,
         game.name
     )?;

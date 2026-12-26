@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  "添加游戏"对话框里的内容。对话框本身（标题、"取消"和"暂不匹配，直接添加"两个按钮）
+  是 AdwAlertDialog，由 src/ui/window.rs 建好，把这个控件放进它的 extra-child。
+  The content of the Add Game dialog. The dialog itself (the title and the two
+  buttons Cancel and Add without matching) is an AdwAlertDialog built in
+  src/ui/window.rs, which puts this widget into its extra-child.
+
+  结构：
+    GtkBox（纵向 / vertical）
+      GtkBox                      两个按钮：选择游戏目录、选择 XP3 文件 / two buttons: pick a folder, pick an XP3
+      GtkLabel                    选中的路径（没选时是一句说明）/ the chosen path (a hint before one is chosen)
+      Kr2MatchPane                搜索结果 / the search results
+
+  需要翻译的文字由 src/ui/add_game_dialog.rs 设置。
+  Translatable text is set from src/ui/add_game_dialog.rs.
+
+  修改模板后要同步修改 src/ui/add_game_dialog.rs 里带 #[template_child] 的字段（按 id 对应）。
+  After changing this file, update the #[template_child] fields in
+  src/ui/add_game_dialog.rs to match (they are linked by id).
+-->
+<interface>
+  <template class="Kr2AddGameDialog" parent="GtkBox">
+    <property name="orientation">vertical</property>
+    <property name="spacing">10</property>
+
+    <child>
+      <object class="GtkBox" id="pick_row">
+        <property name="spacing">6</property>
+        <property name="homogeneous">True</property>
+        <child>
+          <!-- 选一个游戏目录。Pick a game folder. -->
+          <object class="GtkButton" id="pick_folder">
+            <property name="child">
+              <object class="AdwButtonContent" id="pick_folder_content">
+                <property name="icon-name">folder-open-symbolic</property>
+              </object>
+            </property>
+          </object>
+        </child>
+        <child>
+          <!-- 选一个 XP3 文件（文件选择框只列出 .xp3）。
+               Pick an XP3 file (the file chooser lists .xp3 only). -->
+          <object class="GtkButton" id="pick_xp3">
+            <property name="child">
+              <object class="AdwButtonContent" id="pick_xp3_content">
+                <property name="icon-name">mail-attachment-symbolic</property>
+              </object>
+            </property>
+          </object>
+        </child>
+      </object>
+    </child>
+
+    <child>
+      <!-- 路径太长时省略开头，结尾（游戏名）留着；完整路径在鼠标提示里。
+           A long path is cut at its start so that the end (the game's name)
+           stays; the full path is in the tooltip. -->
+      <object class="GtkLabel" id="picked">
+        <property name="halign">start</property>
+        <property name="xalign">0</property>
+        <property name="ellipsize">start</property>
+        <property name="single-line-mode">True</property>
+        <style>
+          <class name="caption"/>
+          <class name="dim-label"/>
+        </style>
+      </object>
+    </child>
+
+    <child>
+      <object class="Kr2MatchPane" id="match_pane"/>
+    </child>
+  </template>
+</interface>

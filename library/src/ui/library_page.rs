@@ -6,6 +6,11 @@
 //! 信息按钮打开详情页。这两件事都要经过主窗口（它持有计时器和封面缓存），页面通过
 //! [`ancestor_window`] 找到它，自己不存窗口的引用。
 //!
+//! 标题栏右边是添加游戏、批量导入和进入多选的按钮。多选模式下卡片的左上角出现勾选框，
+//! 标题栏换成"完成 / 已选 N 个 / 上传、下载、更多"，选中的游戏交给主窗口去做批量操作
+//! （[`crate::ui::window::AppWindow::batch_operation`]）。筛选条件变了之后，看不见的卡片
+//! 不再算选中：勾着的就是屏幕上看得见的那几张。
+//!
 //! 列数随可用宽度变化：每列至少 190 像素，最少两列，最多十二列。滚动区域一变宽
 //! （水平滚动条的 page-size 跟着变）就重新算一次。
 //!
@@ -22,6 +27,15 @@
 //! the cover cache); the page finds it with [`ancestor_window`] and keeps no
 //! reference to it itself.
 //!
+//! On the right of the header bar sit the buttons for adding a game,
+//! importing in bulk and entering selection mode. In selection mode a check
+//! box appears in the top left of every card, the header becomes "Done / N
+//! selected / upload, download, more", and the checked games are handed to
+//! the main window for the batch action
+//! ([`crate::ui::window::AppWindow::batch_operation`]). After the filter
+//! changes, cards that are no longer visible do not count as checked: what
+//! is checked is what is on screen.
+//!
 //! The number of columns follows the width available: each column is at least
 //! 190 pixels, from two up to twelve columns. It is recomputed whenever the
 //! scrolled area changes width (the page size of the horizontal adjustment
@@ -36,13 +50,14 @@ use std::collections::HashSet;
 use std::time::Duration;
 
 use glib::subclass::types::ObjectSubclassIsExt;
-use gtk::{glib, prelude::*};
+use gtk::prelude::*;
 
 use crate::cover::CoverCache;
-use crate::i18n::tr;
+use crate::i18n::{tr, trf};
 use crate::model::{Game, SortKey};
 use crate::ui::common::ancestor_window;
 use crate::ui::game_card::GameCard;
+use crate::ui::window::BatchAction;
 
 /// 每一列至少这么宽（像素）。Each column is at least this wide, in pixels.
 const MIN_COLUMN_WIDTH: i32 = 190;
@@ -97,15 +112,28 @@ fn status_filter_at(index: u32) -> Option<i32> {
 
 mod imp {
     use gtk::prelude::*;
-    use std::cell::{Cell, RefCell};
+    use std::cell::{Cell, OnceCell, RefCell};
+    use std::collections::HashSet;
 
     use adw::subclass::prelude::*;
-    use gtk::{CompositeTemplate, TemplateChild, glib};
+    use gtk::{CompositeTemplate, TemplateChild, gio, glib};
 
     use super::{FILTER_OPTIONS, SORT_OPTIONS};
     use crate::i18n::tr;
+    use crate::sync::Direction;
     use crate::ui::common::{ancestor_window, string_list};
     use crate::ui::game_card::GameCard;
+    use crate::ui::window::BatchAction;
+
+    /// 页面上的按钮都通过主窗口做事；页面还不在窗口的控件树里时什么都不发生。
+    ///
+    /// The buttons of the page act through the main window; nothing happens
+    /// while the page is not in a window's widget tree.
+    fn with_window(page: &super::LibraryPage, action: impl FnOnce(&crate::ui::window::AppWindow)) {
+        if let Some(window) = ancestor_window(page) {
+            action(&window);
+        }
+    }
 
     /// 游戏库页面的实例数据。带 `#[template_child]` 的字段对应 `ui/library_page.ui`
     /// 里的同名 `id`。
@@ -116,7 +144,11 @@ mod imp {
     #[template(file = "../../ui/library_page.ui")]
     pub struct LibraryPage {
         #[template_child]
+        pub header: TemplateChild<adw::HeaderBar>,
+        #[template_child]
         pub title: TemplateChild<adw::WindowTitle>,
+        #[template_child]
+        pub browse_tools: TemplateChild<gtk::Box>,
         #[template_child]
         pub search: TemplateChild<gtk::SearchEntry>,
         #[template_child]
@@ -124,9 +156,31 @@ mod imp {
         #[template_child]
         pub filter: TemplateChild<gtk::DropDown>,
         #[template_child]
+        pub done_button: TemplateChild<gtk::Button>,
+        #[template_child]
+        pub done_content: TemplateChild<adw::ButtonContent>,
+        #[template_child]
+        pub upload_button: TemplateChild<gtk::Button>,
+        #[template_child]
+        pub download_button: TemplateChild<gtk::Button>,
+        #[template_child]
+        pub more_button: TemplateChild<gtk::MenuButton>,
+        #[template_child]
+        pub select_button: TemplateChild<gtk::Button>,
+        #[template_child]
+        pub import_button: TemplateChild<gtk::Button>,
+        #[template_child]
+        pub add_button: TemplateChild<gtk::Button>,
+        #[template_child]
+        pub add_content: TemplateChild<adw::ButtonContent>,
+        #[template_child]
         pub content: TemplateChild<gtk::Stack>,
         #[template_child]
         pub empty_page: TemplateChild<adw::StatusPage>,
+        #[template_child]
+        pub empty_add_button: TemplateChild<gtk::Button>,
+        #[template_child]
+        pub empty_add_content: TemplateChild<adw::ButtonContent>,
         #[template_child]
         pub scroller: TemplateChild<gtk::ScrolledWindow>,
         #[template_child]
@@ -136,6 +190,14 @@ mod imp {
         pub columns: Cell<i32>,
         /// 等搜索框停顿用的定时器。The timer waiting for the typing to pause.
         pub search_timer: RefCell<Option<glib::SourceId>>,
+        /// 是否处在多选模式。Whether the page is in selection mode.
+        pub selecting: Cell<bool>,
+        /// 勾选中的游戏编号。Ids of the checked games.
+        pub selected: RefCell<HashSet<i64>>,
+        /// 多选模式下标题栏中间的"已选 N 个"，构造时建。
+        /// The "N selected" in the middle of the header bar in selection mode;
+        /// created in `constructed`.
+        pub count_label: OnceCell<gtk::Label>,
     }
 
     #[glib::object_subclass]
@@ -171,6 +233,25 @@ mod imp {
                 .set_placeholder_text(Some(&tr("search_placeholder")));
             self.sort.set_model(Some(&string_list(&SORT_OPTIONS)));
             self.filter.set_model(Some(&string_list(&FILTER_OPTIONS)));
+            self.add_content.set_label(&tr("add_game"));
+            self.empty_add_content.set_label(&tr("add_game"));
+            self.done_content.set_label(&tr("batch_exit"));
+            self.upload_button.set_label(&tr("batch_upload"));
+            self.download_button.set_label(&tr("batch_download"));
+            self.select_button
+                .set_tooltip_text(Some(&tr("batch_select")));
+            self.import_button
+                .set_tooltip_text(Some(&tr("batch_import")));
+
+            // 多选模式下标题栏中间的"已选 N 个"。
+            // The "N selected" in the middle of the header bar in selection
+            // mode.
+            let count_label = gtk::Label::builder()
+                .css_classes(["title"])
+                .ellipsize(gtk::pango::EllipsizeMode::End)
+                .width_chars(6)
+                .build();
+            let _ = self.count_label.set(count_label);
 
             // 搜索框每变一次就重新计时，停顿够了才刷新。
             // Every change restarts the timer; the grid refreshes once the
@@ -204,9 +285,12 @@ mod imp {
                 }
             ));
 
-            // 双击（或回车激活）一张卡片启动游戏。
+            // 双击（或回车激活）一张卡片启动游戏；多选模式下点卡片是勾选，由卡片自己
+            // 处理，这里收不到激活。
+            //
             // A double click (or activating a card with the keyboard) starts
-            // the game.
+            // the game; in selection mode a click checks the card, which the
+            // card handles itself, so no activation arrives here.
             self.flow.connect_child_activated(glib::clone!(
                 #[weak_allow_none]
                 obj,
@@ -237,7 +321,120 @@ mod imp {
                     }
                 }
             ));
+
+            // 添加游戏：标题栏上的按钮和空库说明页上的按钮是同一件事。
+            // Adding a game: the button in the header bar and the one on the
+            // empty page do the same thing.
+            for button in [self.add_button.clone(), self.empty_add_button.clone()] {
+                button.connect_clicked(glib::clone!(
+                    #[weak_allow_none]
+                    obj,
+                    move |_| {
+                        if let Some(obj) = obj {
+                            with_window(&obj, |window| {
+                                window.show_add_game_dialog();
+                            });
+                        }
+                    }
+                ));
+            }
+            self.import_button.connect_clicked(glib::clone!(
+                #[weak_allow_none]
+                obj,
+                move |_| {
+                    if let Some(obj) = obj {
+                        with_window(&obj, |window| {
+                            window.show_batch_import_dialog();
+                        });
+                    }
+                }
+            ));
+            // 进入和退出多选。Entering and leaving selection mode.
+            self.select_button.connect_clicked(glib::clone!(
+                #[weak_allow_none]
+                obj,
+                move |_| {
+                    if let Some(obj) = obj {
+                        obj.set_selecting(true);
+                    }
+                }
+            ));
+            self.done_button.connect_clicked(glib::clone!(
+                #[weak_allow_none]
+                obj,
+                move |_| {
+                    if let Some(obj) = obj {
+                        obj.set_selecting(false);
+                    }
+                }
+            ));
+            // 多选模式下标题栏上的两个常用操作。
+            // The two common actions on the header bar in selection mode.
+            self.upload_button.connect_clicked(glib::clone!(
+                #[weak_allow_none]
+                obj,
+                move |_| {
+                    if let Some(obj) = obj {
+                        obj.run_batch(BatchAction::Sync(Direction::Upload));
+                    }
+                }
+            ));
+            self.download_button.connect_clicked(glib::clone!(
+                #[weak_allow_none]
+                obj,
+                move |_| {
+                    if let Some(obj) = obj {
+                        obj.run_batch(BatchAction::Sync(Direction::Download));
+                    }
+                }
+            ));
+            install_menu(&obj);
         }
+    }
+
+    /// "更多"菜单里的动作：全选、删除云端存档、删除本地存档、移出游戏库。
+    ///
+    /// The actions of the "more" menu: select all, delete cloud saves, delete
+    /// local saves, remove from the library.
+    fn install_menu(obj: &super::LibraryPage) {
+        let actions = gio::SimpleActionGroup::new();
+        let select_all = gio::SimpleAction::new("select-all", None);
+        select_all.connect_activate(glib::clone!(
+            #[weak]
+            obj,
+            move |_, _| obj.toggle_select_all()
+        ));
+        actions.add_action(&select_all);
+        for (name, action) in [
+            ("delete-remote", BatchAction::DeleteRemote),
+            ("delete-local", BatchAction::DeleteLocal),
+            ("remove", BatchAction::Remove),
+        ] {
+            let simple = gio::SimpleAction::new(name, None);
+            simple.connect_activate(glib::clone!(
+                #[weak]
+                obj,
+                move |_, _| obj.run_batch(action)
+            ));
+            actions.add_action(&simple);
+        }
+        obj.insert_action_group("selection", Some(&actions));
+
+        // 存档相关的三项放在前面，移出游戏库单独一组。
+        // The three about saves come first; removing is a section of its own.
+        let saves = gio::Menu::new();
+        saves.append(Some(&tr("batch_select_all")), Some("selection.select-all"));
+        saves.append(
+            Some(&tr("batch_del_cloud")),
+            Some("selection.delete-remote"),
+        );
+        saves.append(Some(&tr("batch_del_local")), Some("selection.delete-local"));
+        let library = gio::Menu::new();
+        library.append(Some(&tr("batch_remove")), Some("selection.remove"));
+        let menu = gio::Menu::new();
+        menu.append_section(None, &saves);
+        menu.append_section(None, &library);
+        obj.imp().more_button.set_menu_model(Some(&menu));
     }
 
     impl WidgetImpl for LibraryPage {}
@@ -263,11 +460,37 @@ impl LibraryPage {
             return;
         }
         imp.columns.set(columns);
-        // 最少和最多设成同一个数，网格就固定每行这么多列，每列平分宽度。
+        // 最少和最多设成同一个数，网格就固定每行这么多列，每列平分宽度。只设上限不行的：
+        // 网格是按卡片 natural 宽度数一排放得下几个的，名字最长的那张卡片就能挤掉一列。
+        //
         // With the minimum and the maximum set to the same number, the grid
-        // always has that many columns and splits the width evenly.
+        // always has that many columns and splits the width evenly. Setting
+        // only the maximum would not do: the grid counts how many fit in a row
+        // by the natural width of the cards, so the card with the longest name
+        // could squeeze a column out.
         imp.flow.set_min_children_per_line(columns as u32);
         imp.flow.set_max_children_per_line(columns as u32);
+        // 列数一变，网格的最小宽度跟着变；窗口窄得放不下时，主窗口里 libadwaita 的断点容器
+        // 按这个最小宽度给页面分空间，所以上层的容器要重新量一遍。这个函数是在分配空间的
+        // 过程中被调到的（滚动区的宽度一变就来），这时候请求重新分配传不到正在分配的上层
+        // 容器那里，所以回到主循环之后再替页面请求一次。少了这一步，窗口变窄时页面会停在
+        // 旧列数的宽度上，右边被裁掉。
+        //
+        // A new column count means a new minimum width for the grid; when the
+        // window is too narrow for it, the breakpoint bin of libadwaita in the
+        // main window gives the page that much room, so the containers above
+        // have to measure again. This runs in the middle of allocating space
+        // (it comes as soon as the width of the scrolled area changes), and a
+        // request for a new allocation made then does not reach the containers
+        // above that are busy allocating, so the page asks again once back in
+        // the main loop. Without that, on a narrower window the page would stay
+        // at the width of the old column count, cut off on the right.
+        let this = self.downgrade();
+        glib::idle_add_local_once(move || {
+            if let Some(this) = this.upgrade() {
+                this.queue_resize();
+            }
+        });
     }
 
     /// 等搜索框停顿之后刷新网格；上一次排定的刷新被取消。
@@ -288,8 +511,8 @@ impl LibraryPage {
                 move || {
                     if let Some(this) = this {
                         // 定时器到点：清掉记录，免得下次去删一个已经不存在的源。
-                        // The timer fired: forget it, so the next change does not
-                        // try to remove a source that is gone.
+                        // The timer fired: forget it, so the next change does
+                        // not try to remove a source that is gone.
                         this.imp().search_timer.borrow_mut().take();
                         this.refresh();
                     }
@@ -327,10 +550,38 @@ impl LibraryPage {
         while let Some(child) = imp.flow.first_child() {
             imp.flow.remove(&child);
         }
+        let selecting = imp.selecting.get();
         for game in &games {
             let card = GameCard::new(game, running.contains(&game.id), &covers);
+            // 多选模式：新卡片带着勾选框；之前勾过的游戏保持勾选。
+            //
+            // Selection mode: a new card gets its check box, and a game that
+            // was checked stays checked.
+            if selecting {
+                let checked = imp.selected.borrow().contains(&game.id);
+                card.set_selecting(true);
+                card.set_selected(checked);
+            }
+            let game_id = game.id;
+            let this = self.clone();
+            card.connect_toggled(glib::clone!(
+                #[weak_allow_none]
+                this,
+                move |checked| {
+                    if let Some(this) = this {
+                        this.selection_changed(game_id, checked);
+                    }
+                }
+            ));
             imp.flow.append(&card);
         }
+        // 换了筛选条件后，不再显示的游戏不算选中。
+        // After the filter changed, games no longer shown are not checked.
+        {
+            let mut checked = imp.selected.borrow_mut();
+            checked.retain(|id| games.iter().any(|game| game.id == *id));
+        }
+        self.update_count();
 
         // 没有卡片可显示时换成说明页。空库和"搜不到"用不同的文字。
         // Without cards the status page is shown instead, with different text
@@ -353,6 +604,134 @@ impl LibraryPage {
         } else {
             imp.scroller.upcast_ref::<gtk::Widget>()
         });
+    }
+
+    /// 网格里的全部卡片，按显示顺序。
+    /// Every card of the grid, in the order shown.
+    fn cards(&self) -> impl Iterator<Item = GameCard> + '_ {
+        std::iter::successors(self.imp().flow.first_child(), |child| child.next_sibling())
+            .filter_map(|child| child.downcast::<GameCard>().ok())
+    }
+
+    /// 进入或退出多选模式。
+    ///
+    /// Enters or leaves selection mode.
+    pub(crate) fn set_selecting(&self, selecting: bool) {
+        let imp = self.imp();
+        imp.selecting.set(selecting);
+        imp.browse_tools.set_visible(!selecting);
+        imp.add_button.set_visible(!selecting);
+        imp.import_button.set_visible(!selecting);
+        imp.select_button.set_visible(!selecting);
+        imp.done_button.set_visible(selecting);
+        imp.upload_button.set_visible(selecting);
+        imp.download_button.set_visible(selecting);
+        imp.more_button.set_visible(selecting);
+        // 多选时网格自己不再高亮"当前这一张"，高亮的是卡片上的勾选框。
+        //
+        // In selection mode the grid no longer highlights "the current one";
+        // the check box on the card does.
+        imp.flow.set_selection_mode(if selecting {
+            gtk::SelectionMode::None
+        } else {
+            gtk::SelectionMode::Single
+        });
+        // 标题栏中间：平时是页面名，多选时是"已选 N 个"。
+        //
+        // The middle of the header bar: the page name normally, "N selected"
+        // in selection mode.
+        let title = if selecting {
+            imp.count_label
+                .get()
+                .map(|label| label.clone().upcast::<gtk::Widget>())
+        } else {
+            None
+        }
+        .unwrap_or_else(|| imp.title.upcast_ref::<gtk::Widget>().clone());
+        imp.header.set_title_widget(Some(&title));
+
+        for card in self.cards() {
+            card.set_selecting(selecting);
+        }
+        // 退出时取消全部勾选（上面 set_selecting(false) 已经把每张卡片取消了）。
+        //
+        // Leaving clears every check (set_selecting(false) above already
+        // unchecked each card).
+        if !selecting {
+            imp.selected.borrow_mut().clear();
+        }
+        self.update_count();
+    }
+
+    /// 是否处在多选模式。Whether the page is in selection mode.
+    pub(crate) fn selecting(&self) -> bool {
+        self.imp().selecting.get()
+    }
+
+    /// 一张卡片的勾选变了：记下来并更新"已选 N 个"。
+    ///
+    /// The check of a card changed: it is recorded and "N selected" follows.
+    fn selection_changed(&self, game_id: i64, checked: bool) {
+        {
+            let mut selected = self.imp().selected.borrow_mut();
+            if checked {
+                selected.insert(game_id);
+            } else {
+                selected.remove(&game_id);
+            }
+        }
+        self.update_count();
+    }
+
+    /// 更新标题栏中间的"已选 N 个"。
+    ///
+    /// Updates "N selected" in the middle of the header bar.
+    fn update_count(&self) {
+        let count = self.imp().selected.borrow().len();
+        if let Some(label) = self.imp().count_label.get() {
+            label.set_label(&trf("batch_selected", &[&count]));
+        }
+    }
+
+    /// 勾选中的游戏，按网格里的顺序。
+    ///
+    /// The checked games, in the order of the grid.
+    pub(crate) fn selected_games(&self) -> Vec<Game> {
+        self.cards()
+            .filter(|card| card.is_selected())
+            .filter_map(|card| card.game())
+            .collect()
+    }
+
+    /// 勾选中的游戏的编号。
+    ///
+    /// Ids of the checked games.
+    pub(crate) fn selected_ids(&self) -> Vec<i64> {
+        let mut ids: Vec<i64> = self.imp().selected.borrow().iter().copied().collect();
+        ids.sort_unstable();
+        ids
+    }
+
+    /// 全部勾上，或者已经全部勾上时全部取消。
+    ///
+    /// Checks every card, or unchecks all of them when every one is checked.
+    fn toggle_select_all(&self) {
+        let cards: Vec<GameCard> = self.cards().collect();
+        let every = cards.iter().all(|card| card.is_selected());
+        for card in &cards {
+            card.set_selected(!every);
+        }
+    }
+
+    /// 对勾选中的游戏执行 `action`；没有勾选时主窗口会提示。
+    ///
+    /// Runs `action` on the checked games; the main window complains when
+    /// nothing is checked.
+    fn run_batch(&self, action: BatchAction) {
+        let games = self.selected_games();
+        if let Some(window) = ancestor_window(self) {
+            window.batch_operation(games, action);
+        }
     }
 }
 

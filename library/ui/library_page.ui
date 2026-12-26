@@ -8,17 +8,30 @@
 
   结构：
     GtkBox（纵向 / vertical）
-      AdwHeaderBar                       标题 + 搜索框 + 两个下拉框 / title, search entry, two drop-downs
+      AdwHeaderBar                       两种形态，见下 / two shapes, see below
       GtkStack                           二选一：说明页 或 网格 / either the status page or the grid
-        AdwStatusPage                    空库、无结果 / empty library, no results
+        AdwStatusPage                    空库、无结果，带一个"添加游戏"按钮 / empty library, no results, with an Add Game button
         GtkScrolledWindow                横向不滚动 / never scrolls sideways
           GtkFlowBox                     卡片网格，卡片是 Kr2GameCard / the grid of Kr2GameCard cards
 
+  标题栏有两种形态，由 src/ui/library_page.rs 切换各控件的显示：
+    平时       左：搜索框、排序、筛选      右：批量选择、批量导入、添加游戏
+    多选模式   左："完成"；中间："已选 N 个"；右：上传存档、下载存档、更多菜单
+  The header bar has two shapes; src/ui/library_page.rs switches which
+  widgets are shown:
+    normally   left: search, sort, filter      right: select, import in bulk, add game
+    selecting  left: Done; middle: "N selected"; right: upload saves, download saves, a menu
+  （"更多"菜单的项在代码里建：全选、删除云端存档、删除本地存档、移出游戏库。
+   The menu's items are built in code: select all, delete cloud saves,
+   delete local saves, remove from the library.）
+
   列数由 src/ui/library_page.rs 按可用宽度设置：min/max-children-per-line 两个属性在
-  那里会被同时改写，模板里的 2 和 12 只是初始值和上下限。
+  那里会被同时改写（两个必须一样，原因见那里的 refit_columns），模板里的 2 和 12 只是
+  初始值和上下限。
   The column count is set from src/ui/library_page.rs from the width available;
-  min/max-children-per-line are both rewritten there, the 2 and 12 here are
-  only the initial values and the bounds.
+  min/max-children-per-line are both rewritten there (both have to match, see
+  refit_columns there for the reason), the 2 and 12 here are only the initial
+  values and the bounds.
 
   需要翻译的文字由 src/ui/library_page.rs 设置。
   Translatable text is set from src/ui/library_page.rs.
@@ -40,20 +53,93 @@
             <property name="title" translatable="no">Library</property>
           </object>
         </property>
+
         <child type="start">
-          <object class="GtkSearchEntry" id="search">
-            <property name="width-request">220</property>
+          <!-- 平时的工具，多选模式下整组隐藏。
+               The everyday tools; the whole group is hidden in selection mode. -->
+          <object class="GtkBox" id="browse_tools">
+            <property name="spacing">6</property>
+            <child>
+              <object class="GtkSearchEntry" id="search">
+                <property name="width-request">220</property>
+              </object>
+            </child>
+            <child>
+              <!-- 排序方式。选项在代码里填（需要翻译）。Sort order; the options
+                   are filled in from code (they need translating). -->
+              <object class="GtkDropDown" id="sort"/>
+            </child>
+            <child>
+              <!-- 按游玩状态筛选。选项同样在代码里填。Status filter; options are
+                   filled in from code as well. -->
+              <object class="GtkDropDown" id="filter"/>
+            </child>
           </object>
         </child>
+
         <child type="start">
-          <!-- 排序方式。选项在代码里填（需要翻译）。Sort order; the options
-               are filled in from code (they need translating). -->
-          <object class="GtkDropDown" id="sort"/>
+          <!-- 多选模式：退出多选。Selection mode: leave selection mode. -->
+          <object class="GtkButton" id="done_button">
+            <property name="visible">False</property>
+            <property name="child">
+              <object class="AdwButtonContent" id="done_content">
+                <property name="icon-name">object-select-symbolic</property>
+              </object>
+            </property>
+          </object>
         </child>
-        <child type="start">
-          <!-- 按游玩状态筛选。选项同样在代码里填。Status filter; options are
-               filled in from code as well. -->
-          <object class="GtkDropDown" id="filter"/>
+
+        <child type="end">
+          <!-- 多选模式：上传、下载存档。Selection mode: upload and download
+               saves. -->
+          <object class="GtkButton" id="upload_button">
+            <property name="visible">False</property>
+            <style>
+              <class name="flat"/>
+            </style>
+          </object>
+        </child>
+        <child type="end">
+          <object class="GtkButton" id="download_button">
+            <property name="visible">False</property>
+            <style>
+              <class name="flat"/>
+            </style>
+          </object>
+        </child>
+        <child type="end">
+          <!-- 多选模式：不常用的操作收在菜单里。Selection mode: the less common
+               actions sit in a menu. -->
+          <object class="GtkMenuButton" id="more_button">
+            <property name="visible">False</property>
+            <property name="icon-name">open-menu-symbolic</property>
+          </object>
+        </child>
+
+        <child type="end">
+          <!-- 进入多选模式。Enter selection mode. -->
+          <object class="GtkButton" id="select_button">
+            <property name="icon-name">edit-select-all-symbolic</property>
+          </object>
+        </child>
+        <child type="end">
+          <!-- 批量导入：扫描一个目录。Import in bulk: scan a folder. -->
+          <object class="GtkButton" id="import_button">
+            <property name="icon-name">document-open-symbolic</property>
+          </object>
+        </child>
+        <child type="end">
+          <!-- 添加一个游戏。Add one game. -->
+          <object class="GtkButton" id="add_button">
+            <property name="child">
+              <object class="AdwButtonContent" id="add_content">
+                <property name="icon-name">list-add-symbolic</property>
+              </object>
+            </property>
+            <style>
+              <class name="suggested-action"/>
+            </style>
+          </object>
         </child>
       </object>
     </child>
@@ -67,9 +153,26 @@
         <property name="hhomogeneous">False</property>
 
         <child>
+          <!-- 说明页下面的"添加游戏"按钮：空库时从这里开始。
+               The Add Game button under the text: this is where one starts
+               with an empty library. -->
           <object class="AdwStatusPage" id="empty_page">
             <property name="icon-name">applications-games-symbolic</property>
             <property name="title" translatable="no">Library</property>
+            <child>
+              <object class="GtkButton" id="empty_add_button">
+                <property name="halign">center</property>
+                <property name="child">
+                  <object class="AdwButtonContent" id="empty_add_content">
+                    <property name="icon-name">list-add-symbolic</property>
+                  </object>
+                </property>
+                <style>
+                  <class name="suggested-action"/>
+                  <class name="pill"/>
+                </style>
+              </object>
+            </child>
           </object>
         </child>
 

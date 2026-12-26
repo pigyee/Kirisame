@@ -421,6 +421,28 @@ fn lookup(key: &str) -> Option<(&'static str, &'static str)> {
             "请先填写 WebDAV 服务器地址",
             "Enter the WebDAV server address first",
         ),
+        // 添加游戏、批量导入和多选模式（第四个里程碑）用到的文字。
+        // Strings of adding games, importing in bulk and selection mode
+        // (milestone 4).
+        // 搜索框是空的就点了搜索。Search was pressed with an empty entry.
+        "search_empty" => ("请输入要搜索的名称", "Enter a name to search for"),
+        // 批量导入时正在扫描目录。Shown while a folder is being scanned.
+        "scanning" => ("正在扫描…", "Scanning…"),
+        // 详情页上重新匹配元数据的按钮，也是那个对话框的标题。The button that
+        // matches metadata again on the detail page, and the title of its
+        // dialog.
+        "match_meta" => ("匹配元数据", "Match metadata"),
+        // 选定的元数据写回了游戏。The picked metadata was written to the game.
+        "meta_applied" => ("已更新元数据", "Metadata updated"),
+        // 写数据库没成。Writing the database failed.
+        "add_failed" => ("添加失败：%s", "Could not add the game: %s"),
+        // 确认批量操作的对话框里，说明有几个正在运行的游戏不参与。
+        // In the confirmation of a batch: how many running games take no
+        // part.
+        "batch_skipped_running" => (
+            "有 %d 个正在运行的游戏不会被改动。",
+            "%d running game(s) are left alone.",
+        ),
         _ => return None,
     })
 }

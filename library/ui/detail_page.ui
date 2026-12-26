@@ -7,7 +7,7 @@
   结构：
     AdwNavigationPage
       AdwToolbarView
-        AdwHeaderBar（顶部 / top）   左：元数据站点链接；右：窗口参数、存档范围、移除
+        AdwHeaderBar（顶部 / top）   左：元数据站点链接、匹配元数据；右：窗口参数、存档范围、移除
         GtkScrolledWindow            内容，横向不滚动 / the content, never scrolls sideways
           GtkBox（纵向 / vertical）
             上半部 GtkBox（横向 / top row）   封面一栏 + 信息一栏 / cover column + info column
@@ -51,6 +51,15 @@
               <object class="GtkLinkButton" id="site_link">
                 <property name="visible">False</property>
                 <property name="has-frame">False</property>
+              </object>
+            </child>
+
+            <child type="start">
+              <!-- 重新匹配元数据：按名字搜索，选定一条后写回游戏。
+                   Match metadata again: search by name and write the picked
+                   entry into the game. -->
+              <object class="GtkButton" id="match_button">
+                <property name="icon-name">system-search-symbolic</property>
               </object>
             </child>
 

@@ -50,19 +50,25 @@
 //! [`glib::SendWeakRef`] of it and upgrade it back on the UI thread.
 
 use std::cell::{Cell, RefCell};
+use std::path::{Path, PathBuf};
 
 use gtk::glib;
 
 use crate::cover::CoverCache;
 use crate::i18n::{tr, trf};
-use crate::meta::{self, MetaEntry, Source};
-use crate::model::{Game, SortKey};
+use crate::launcher;
+use crate::meta::{self, MetaEntry, Searcher, Source};
+use crate::model::{Game, GameStatus, SortKey};
 use crate::playtime::{LaunchDefaults, LaunchError, PlaytimeTracker};
+use crate::scanner;
 use crate::settings::{self, keys};
 use crate::sync::{self, Direction, SyncService};
-use crate::ui::common::{missing_games, missing_games_body, send_weak};
+use crate::ui::add_game_dialog::AddGameDialog;
+use crate::ui::batch_import_dialog::BatchImportDialog;
+use crate::ui::common::{CANCEL, confirm, missing_games, missing_games_body, send_weak};
 use crate::ui::detail_page::DetailPage;
 use crate::ui::library_page::LibraryPage;
+use crate::ui::match_pane::MatchPane;
 use crate::ui::settings_page::SettingsPage;
 use crate::ui::stats_page::StatsPage;
 
@@ -129,6 +135,62 @@ fn apply_metadata(game_id: i64, entry: &MetaEntry, hide_nsfw: bool) -> bool {
         db.update_game(&game).is_ok()
     })
     .unwrap_or(false)
+}
+
+/// 对多选模式下勾中的一批游戏要做的事。
+///
+/// What to do with the batch of games checked in selection mode.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BatchAction {
+    /// 上传或下载存档。Upload or download saves.
+    Sync(Direction),
+    /// 删掉云端的存档。Delete the saves on the cloud.
+    DeleteRemote,
+    /// 删掉本机的存档。Delete the saves on this computer.
+    DeleteLocal,
+    /// 移出游戏库。Remove from the library.
+    Remove,
+}
+
+impl BatchAction {
+    /// 做了就收不回来的操作。多选时正在运行的游戏不参与这些操作。
+    ///
+    /// The operations that cannot be taken back. Running games take no part
+    /// in them during a batch.
+    fn is_destructive(&self) -> bool {
+        !matches!(self, Self::Sync(_))
+    }
+}
+
+/// 添加一个游戏可能的失败。Why adding a game can fail.
+enum AddError {
+    /// 这个路径已经在游戏库里。The path is already in the library.
+    AlreadyThere,
+    /// 写数据库没成，带着原因。Writing the database failed, with the reason.
+    Failed(String),
+}
+
+/// 拿游戏的名字当搜索词：VNDB 认库里现在的名称（多半是它的标题），TouchGal 认原来的
+/// 目录名；哪一个是空的就用另一个。
+///
+/// The game's name as a search term: VNDB knows the name the library has
+/// now (mostly its own title), TouchGal the original folder name; when one
+/// is empty the other is used.
+fn search_term(game: &Game, by_name: bool) -> String {
+    if by_name || game.original_name.is_empty() {
+        game.name.clone()
+    } else {
+        game.original_name.clone()
+    }
+}
+
+/// 现在的时刻，离 1970-01-01 的秒数；取不到时为 0。
+///
+/// Now, in seconds since 1970-01-01; 0 when it cannot be read.
+fn unix_now() -> i64 {
+    glib::DateTime::now_local()
+        .map(|now| now.to_unix())
+        .unwrap_or(0)
 }
 
 mod imp {
@@ -358,12 +420,13 @@ impl AppWindow {
         glib::Object::builder().property("application", app).build()
     }
 
-    /// 显示名称为 `name` 的主页面（`"library"`、`"stats"` 或 `"settings"`）。
+    /// 显示名称为 `name` 的主页面（`"library"`、`"stats"` 或 `"settings"`），并把侧栏切到
+    /// 对应的那一项。
     ///
     /// 统计页和设置页的数据在显示的时候才读；游戏库页平时就保持着最新。
     ///
     /// Shows the main page called `name` (`"library"`, `"stats"` or
-    /// `"settings"`).
+    /// `"settings"`) and selects the matching entry of the sidebar.
     ///
     /// The stats and settings pages read their data when they are shown; the
     /// library page is kept up to date all along.
@@ -382,6 +445,25 @@ impl AppWindow {
             _ => return,
         };
         imp.pages.set_visible_child(page);
+        // 侧栏跟着选到对应的那一项。从侧栏点进来时它本来就选着，这里什么都不变；从代码直接
+        // 切页面时把两边对齐：侧栏重新拿到焦点时会再报一次它选中的那一行，两边不一致的话
+        // 页面会被它换回去。
+        //
+        // The sidebar entry is selected as well. When the switch came from a
+        // click there it is selected already and nothing changes; when code
+        // switches pages directly this keeps the two in step: once the
+        // sidebar takes the focus again it reports its selected row once
+        // more, and out of step the page would be switched back.
+        for index in 0.. {
+            match imp.nav_list.row_at_index(index) {
+                Some(row) if row.widget_name().as_str() == name => {
+                    imp.nav_list.select_row(Some(&row));
+                    break;
+                }
+                Some(_) => {}
+                None => break,
+            }
+        }
     }
 
     /// 在底部弹出一条 3 秒后消失的提示。
@@ -772,6 +854,515 @@ impl AppWindow {
         self.refresh_library();
         self.refresh_stats();
         self.toast(&tr(done_key));
+    }
+
+    // ----------------------------------------------------------- adding
+
+    /// 打开"添加游戏"的对话框，返回弹出的那个对话框。
+    ///
+    /// 对话框里的内容是 [`AddGameDialog`]：选一个游戏目录或 XP3 文件，按它的名字搜索
+    /// 元数据。在结果里选定一条，就带着这条元数据添加；按"暂不匹配，直接添加"则只按
+    /// 路径猜出的标题添加。已经在库里的路径不重复添加，只提示。
+    ///
+    /// Opens the Add Game dialog and returns the dialog it showed.
+    ///
+    /// The content is an [`AddGameDialog`]: pick a game folder or an XP3 file
+    /// and search metadata by its name. Picking one of the results adds the
+    /// game with that entry; Add without matching adds it with only the title
+    /// guessed from the path. A path that is already in the library is not
+    /// added a second time, only reported.
+    pub fn show_add_game_dialog(&self) -> adw::AlertDialog {
+        /// "暂不匹配，直接添加"的响应名。Response name of Add without matching.
+        const SKIP: &str = "skip";
+
+        let content = AddGameDialog::new();
+        let dialog = adw::AlertDialog::builder()
+            .heading(tr("add_game_title"))
+            .extra_child(&content)
+            .build();
+        dialog.add_response(CANCEL, &tr("cancel"));
+        dialog.add_response(SKIP, &tr("add_skip"));
+        dialog.set_default_response(Some(CANCEL));
+        dialog.set_close_response(CANCEL);
+        dialog.set_response_appearance(SKIP, adw::ResponseAppearance::Suggested);
+        // 还没选中路径时"直接添加"点不动。
+        // Add without matching cannot be pressed before a path is chosen.
+        dialog.set_response_enabled(SKIP, false);
+        content.connect_picked(glib::clone!(
+            #[weak]
+            dialog,
+            move |path| dialog.set_response_enabled(SKIP, path.is_some())
+        ));
+
+        // 在结果里选定一条：带着它添加，然后关对话框。关闭算作"取消"响应，所以下面
+        // 等响应的那段不会再添加一次。
+        //
+        // Picking one of the results adds the game with it and closes the
+        // dialog. Closing counts as the "cancel" response, so the part below
+        // that waits for the response does not add again.
+        let weak_content = content.downgrade();
+        let picked_window = self.clone();
+        let picked_dialog = dialog.clone();
+        content.connect_selected(glib::clone!(
+            #[weak]
+            picked_window,
+            #[weak]
+            picked_dialog,
+            move |entry| {
+                if let Some(content) = weak_content.upgrade()
+                    && let Some(path) = content.path()
+                {
+                    picked_window.add_game(&path, Some(&entry));
+                    picked_dialog.close();
+                }
+            }
+        ));
+
+        let window = self.clone();
+        let shown = dialog.clone();
+        glib::spawn_future_local(async move {
+            if shown.choose_future(Some(&window)).await == SKIP
+                && let Some(path) = content.path()
+            {
+                window.add_game(&path, None);
+            }
+        });
+        dialog
+    }
+
+    /// 把 `path`（游戏目录或 XP3 文件）加进游戏库：引擎按目录里的文件判断，窗口尺寸
+    /// 取设置里的默认值；`entry` 是选定的元数据，没有就只有从路径猜出的标题。成功后
+    /// 刷新游戏库并提示。
+    ///
+    /// Adds `path` (a game folder or an XP3 file) to the library: the engine
+    /// is told from the files in the folder, the window size comes from the
+    /// defaults in the settings, and `entry` is the picked metadata, without
+    /// which only the title guessed from the path is set. The library is
+    /// refreshed and a toast follows on success.
+    pub(crate) fn add_game(&self, path: &Path, entry: Option<&MetaEntry>) -> Option<i64> {
+        match self.insert_game(path, entry) {
+            Ok(id) => {
+                self.refresh_library();
+                self.toast(&tr("add_done"));
+                Some(id)
+            }
+            Err(AddError::AlreadyThere) => {
+                self.toast(&tr("add_exists"));
+                None
+            }
+            Err(AddError::Failed(reason)) => {
+                self.toast(&trf("add_failed", &[&reason]));
+                None
+            }
+        }
+    }
+
+    /// 只写数据库，不刷新界面也不提示；批量导入用。返回新游戏的编号。
+    ///
+    /// Only writes the database, without refreshing or toasting; that is for
+    /// importing in bulk. Returns the id of the new game.
+    fn insert_game(&self, path: &Path, entry: Option<&MetaEntry>) -> Result<i64, AddError> {
+        let path_text = path.to_string_lossy().into_owned();
+        // 看目录里的文件判断引擎，可能要等磁盘，所以放在拿数据库之前。
+        //
+        // Telling the engine from the folder's files may wait on the disk, so
+        // it happens before the database is taken.
+        let engine = launcher::detect_engine(&path_text);
+        let title = scanner::title_from_path(&path_text);
+        let Some(db) = crate::db::lock_shared() else {
+            return Err(AddError::Failed("the database is not available".to_owned()));
+        };
+        if db.game_by_path(&path_text).ok().flatten().is_some() {
+            return Err(AddError::AlreadyThere);
+        }
+        let (win_w, win_h) = settings::default_window_size(&db);
+        let fullscreen = i32::from(settings::get_bool(&db, keys::DEFAULT_FULLSCREEN, false));
+        // 按设置不该显示的封面，地址一起不留。
+        //
+        // A cover that must not be shown by the settings loses its URL too.
+        let hide_nsfw = settings::get_bool(&db, keys::VNDB_NSFW_HIDE, false);
+        let mut game = Game {
+            path: path_text,
+            name: title.clone(),
+            original_name: title,
+            engine: engine.as_i32(),
+            added_at: unix_now(),
+            status: GameStatus::NotStarted.as_i32(),
+            win_w,
+            win_h,
+            fullscreen,
+            ..Default::default()
+        };
+        if let Some(entry) = entry {
+            entry.apply_to(&mut game);
+            if !entry.cover_allowed(hide_nsfw) {
+                game.cover_url.clear();
+            }
+        }
+        db.add_game(&game)
+            .map_err(|error| AddError::Failed(error.to_string()))
+    }
+
+    /// 打开"批量导入"的对话框，返回弹出的那个对话框：选一个目录，列出里面找到的、还
+    /// 不在库里的游戏，勾选后导入。导入完在后台给每个新游戏找一条元数据。
+    ///
+    /// Opens the Import in Bulk dialog and returns the dialog it showed: pick
+    /// a folder, see the games found in it that are not in the library yet,
+    /// check some and import them. Afterwards one metadata entry is looked up
+    /// for every new game in the background.
+    pub fn show_batch_import_dialog(&self) -> adw::AlertDialog {
+        /// "导入所选"的响应名。Response name of Import selected.
+        const IMPORT: &str = "import";
+
+        let content = BatchImportDialog::new();
+        let dialog = adw::AlertDialog::builder()
+            .heading(tr("batch_import"))
+            .extra_child(&content)
+            .build();
+        dialog.add_response(CANCEL, &tr("cancel"));
+        dialog.add_response(IMPORT, &tr("import_selected"));
+        dialog.set_default_response(Some(CANCEL));
+        dialog.set_close_response(CANCEL);
+        dialog.set_response_appearance(IMPORT, adw::ResponseAppearance::Suggested);
+        // 还没有勾选任何游戏时"导入所选"点不动。
+        // Import selected cannot be pressed while nothing is checked.
+        dialog.set_response_enabled(IMPORT, false);
+        let weak_content = content.downgrade();
+        content.connect_selection_changed(glib::clone!(
+            #[weak]
+            dialog,
+            move || {
+                let any = weak_content
+                    .upgrade()
+                    .is_some_and(|content| !content.selected().is_empty());
+                dialog.set_response_enabled(IMPORT, any);
+            }
+        ));
+
+        let window = self.clone();
+        let shown = dialog.clone();
+        glib::spawn_future_local(async move {
+            if shown.choose_future(Some(&window)).await == IMPORT {
+                window.import_games(content.selected());
+            }
+        });
+        dialog
+    }
+
+    /// 把 `paths` 逐个加进游戏库（已经在库里的跳过），然后在后台给新加的每个游戏找
+    /// 一条元数据。
+    ///
+    /// Adds every one of `paths` to the library (skipping the ones already in)
+    /// and then looks up one metadata entry for each new game in the
+    /// background.
+    fn import_games(&self, paths: Vec<PathBuf>) {
+        let ids: Vec<i64> = paths
+            .iter()
+            .filter_map(|path| self.insert_game(path, None).ok())
+            .collect();
+        if ids.is_empty() {
+            self.toast(&tr("add_exists"));
+            return;
+        }
+        self.refresh_library();
+        self.toast(&trf("batch_imported", &[&ids.len()]));
+        self.auto_match(ids);
+    }
+
+    /// 给 `ids` 这些游戏各找一条元数据：按当前的来源搜名字，用搜到的第一条。在后台
+    /// 一个接一个地做，每更新一个游戏库就刷新一次，全部做完弹一条提示。
+    ///
+    /// Looks up one metadata entry for each of the `ids` games: searches by
+    /// name at the current source and takes the first hit. It runs in the
+    /// background one game after another; the library refreshes as each one
+    /// is updated, and a toast marks the end.
+    fn auto_match(&self, ids: Vec<i64>) {
+        // 客户端在借数据库的时候建好（token、标题语言都在里面），之后联网时不再
+        // 占着数据库。
+        //
+        // The client is built while the database is borrowed (token and title
+        // language are in there); the database is not held during the network
+        // calls.
+        let prepared = crate::db::with_shared(|db| {
+            let source = meta::current(db);
+            (
+                Searcher::new(source, db),
+                settings::get_bool(db, keys::VNDB_NSFW_HIDE, false),
+                source == Source::Vndb,
+            )
+        });
+        let Some((searcher, hide_nsfw, search_by_name)) = prepared else {
+            return;
+        };
+        let window = send_weak(self);
+        let done_window = window.clone();
+        crate::http::run_async(
+            move || {
+                for game_id in ids {
+                    // 游戏也许已经被移走；名字是空的就没什么可搜的。
+                    //
+                    // The game may be gone by now; an empty name is nothing to
+                    // search for.
+                    let query = crate::db::with_shared(|db| db.game_by_id(game_id).ok().flatten())
+                        .flatten()
+                        .map(|game| search_term(&game, search_by_name))
+                        .filter(|query| !query.trim().is_empty());
+                    let Some(query) = query else {
+                        continue;
+                    };
+                    let Ok(mut entries) = searcher.search(&query, 1) else {
+                        continue;
+                    };
+                    if entries
+                        .pop()
+                        .is_some_and(|entry| apply_metadata(game_id, &entry, hide_nsfw))
+                    {
+                        let window = window.clone();
+                        crate::http::on_main(move || {
+                            if let Some(window) = window.upgrade() {
+                                window.refresh_library();
+                            }
+                        });
+                    }
+                }
+            },
+            move |()| {
+                let Some(window) = done_window.upgrade() else {
+                    return;
+                };
+                window.refresh_library();
+                window.toast(&tr("batch_match_done"));
+            },
+        );
+    }
+
+    /// 打开给 `game_id` 这个游戏匹配元数据的对话框，返回弹出的那个对话框：按游戏的名字
+    /// 搜一次，在结果里选定一条就写回游戏并关对话框。
+    ///
+    /// Opens the dialog that matches metadata for the game `game_id`, and
+    /// returns the dialog it showed: a search starts from the game's name,
+    /// and picking one of the results writes it into the game and closes the
+    /// dialog.
+    pub fn show_match_dialog(&self, game_id: i64) -> adw::AlertDialog {
+        const CLOSE: &str = CANCEL;
+
+        let pane = MatchPane::new();
+        pane.set_hint(&tr("add_search_hint"));
+        let dialog = adw::AlertDialog::builder()
+            .heading(tr("match_meta"))
+            .extra_child(&pane)
+            .build();
+        dialog.add_response(CLOSE, &tr("close"));
+        dialog.set_default_response(Some(CLOSE));
+        dialog.set_close_response(CLOSE);
+
+        let Some(game) =
+            crate::db::with_shared(|db| db.game_by_id(game_id).ok().flatten()).flatten()
+        else {
+            return dialog;
+        };
+        let by_name =
+            crate::db::with_shared(|db| meta::current(db) == Source::Vndb).unwrap_or(true);
+        pane.set_query(&search_term(&game, by_name));
+
+        let matched_window = self.clone();
+        let matched_dialog = dialog.clone();
+        pane.connect_selected(glib::clone!(
+            #[weak]
+            matched_window,
+            #[weak]
+            matched_dialog,
+            move |entry| {
+                matched_window.apply_matched(game_id, &entry);
+                matched_dialog.close();
+            }
+        ));
+
+        // 对话框要有人等它的响应才会弹出；这里不关心结果是哪个按钮。
+        //
+        // Somebody has to wait for the dialog's response before it shows up;
+        // which button ends it does not matter here.
+        let window = self.clone();
+        let shown = dialog.clone();
+        glib::spawn_future_local(async move {
+            shown.choose_future(Some(&window)).await;
+        });
+        pane.search();
+        dialog
+    }
+
+    /// 把选定的元数据写回游戏，刷新游戏库和正显示着的详情页，并提示。
+    ///
+    /// Writes the picked metadata into the game, refreshes the library and
+    /// the detail page being shown, and tells the user.
+    fn apply_matched(&self, game_id: i64, entry: &MetaEntry) {
+        let hide_nsfw =
+            crate::db::with_shared(|db| settings::get_bool(db, keys::VNDB_NSFW_HIDE, false))
+                .unwrap_or(false);
+        if apply_metadata(game_id, entry, hide_nsfw) {
+            self.refresh_library();
+            if let Some(page) = self.visible_detail() {
+                page.reload();
+            }
+            self.toast(&tr("meta_applied"));
+        } else {
+            self.toast(&tr("error"));
+        }
+    }
+
+    // -------------------------------------------------------- selecting
+
+    /// 进入或退出游戏库页的多选模式。进入后卡片左上角出现勾选框，标题栏换成批量操作。
+    ///
+    /// Enters or leaves selection mode on the library page. Entering puts a
+    /// check box on every card and swaps the header bar for the batch
+    /// actions.
+    pub fn set_selecting(&self, selecting: bool) {
+        self.imp().library_page.set_selecting(selecting);
+    }
+
+    /// 多选模式下勾选中的游戏的编号，从小到大；不在多选模式时是空表。
+    ///
+    /// Ids of the games checked in selection mode, in ascending order; an
+    /// empty list when not in selection mode.
+    pub fn selected_game_ids(&self) -> Vec<i64> {
+        let page = &self.imp().library_page;
+        if page.selecting() {
+            page.selected_ids()
+        } else {
+            Vec::new()
+        }
+    }
+
+    /// 对 `games` 执行多选模式下选的操作 `action`，返回弹出的确认对话框（不需要确认时
+    /// 是 `None`）。删除存档和移出游戏库先弹确认对话框，而且不做正在运行的游戏；同步
+    /// 存档直接在后台开始。没有游戏时只提示先选择。
+    ///
+    /// Runs `action`, chosen in selection mode, on `games`, and returns the
+    /// confirmation dialog it showed (`None` when none was needed). Deleting
+    /// saves and removing from the library ask for confirmation first and
+    /// leave running games alone; syncing saves starts in the background
+    /// right away. With nothing selected only a toast points that out.
+    pub fn batch_operation(
+        &self,
+        games: Vec<Game>,
+        action: BatchAction,
+    ) -> Option<adw::AlertDialog> {
+        if games.is_empty() {
+            self.toast(&tr("batch_none"));
+            return None;
+        }
+        // 收不回来的操作不碰正在运行的游戏：它的存档还在变，移出游戏库也会让计时器
+        // 对着一个不存在的游戏收尾。
+        //
+        // Operations that cannot be taken back leave running games alone:
+        // their saves are still changing, and removing one would leave the
+        // tracker wrapping up a game that no longer exists.
+        let (games, skipped) = if action.is_destructive() {
+            let (kept, skipped): (Vec<Game>, Vec<Game>) = games
+                .into_iter()
+                .partition(|game| !self.is_running(game.id));
+            (kept, skipped.len())
+        } else {
+            (games, 0)
+        };
+        if games.is_empty() {
+            self.toast(&tr("game_running"));
+            return None;
+        }
+        let count = games.len();
+        let body = |key: &str| {
+            let mut text = trf(key, &[&count]);
+            if skipped > 0 {
+                text.push('\n');
+                text.push_str(&trf("batch_skipped_running", &[&skipped]));
+            }
+            text
+        };
+        let parent = self.imp().library_page.upcast_ref::<gtk::Widget>().clone();
+        let window = self.clone();
+        match action {
+            BatchAction::Sync(direction) => {
+                self.run_batch(
+                    games,
+                    match direction {
+                        Direction::Upload => sync::BatchOp::Upload,
+                        Direction::Download => sync::BatchOp::Download,
+                    },
+                );
+                None
+            }
+            BatchAction::DeleteRemote => Some(confirm(
+                &parent,
+                &tr("batch_confirm_title"),
+                &body("batch_del_cloud_body"),
+                &tr("batch_del_cloud"),
+                move || window.run_batch(games, sync::BatchOp::DeleteRemote),
+            )),
+            BatchAction::DeleteLocal => Some(confirm(
+                &parent,
+                &tr("batch_confirm_title"),
+                &body("batch_del_local_body"),
+                &tr("batch_del_local"),
+                move || window.run_batch(games, sync::BatchOp::DeleteLocal),
+            )),
+            BatchAction::Remove => Some(confirm(
+                &parent,
+                &tr("batch_confirm_title"),
+                &body("batch_remove_body"),
+                &tr("batch_remove"),
+                move || window.remove_games(&games),
+            )),
+        }
+    }
+
+    /// 在后台对 `games` 逐个执行 `op`，全部做完后刷新页面、退出多选模式并报告成败的
+    /// 个数；有失败时提示条上的按钮可以打开同步日志。
+    ///
+    /// Runs `op` on every one of `games` in the background; when all are done
+    /// the pages refresh, selection mode ends and the numbers of successes
+    /// and failures are reported. With a failure the button on the toast
+    /// opens the sync log.
+    fn run_batch(&self, games: Vec<Game>, op: sync::BatchOp) {
+        self.toast(&tr("sync_running"));
+        let window = send_weak(self);
+        sync::run_batch_async(games, op, move |result| {
+            let Some(window) = window.upgrade() else {
+                return;
+            };
+            window.finish_batch(result);
+        });
+    }
+
+    /// 一次批量操作结束。A batch has finished.
+    fn finish_batch(&self, result: sync::BatchResult) {
+        self.refresh_library();
+        self.refresh_stats();
+        if let Some(page) = self.visible_detail() {
+            page.reload();
+        }
+        self.set_selecting(false);
+        let summary = trf("batch_done_fmt", &[&result.ok, &result.failed]);
+        // 失败的原因在同步日志里，提示条上给出打开它的按钮。
+        //
+        // The reasons of failures are in the sync log; the toast gets the
+        // button that opens it.
+        if result.failed > 0 {
+            self.toast_log(&summary);
+        } else {
+            self.toast(&summary);
+        }
+    }
+
+    /// 把 `games` 移出游戏库，退出多选模式并报告。
+    ///
+    /// Removes `games` from the library, leaves selection mode and reports.
+    fn remove_games(&self, games: &[Game]) {
+        for game in games {
+            self.remove_game(game.id);
+        }
+        self.set_selecting(false);
+        self.toast(&trf("batch_done_fmt", &[&games.len(), &0]));
     }
 
     // ---------------------------------------------------------- missing

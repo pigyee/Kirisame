@@ -119,6 +119,19 @@ impl Cover {
         self.imp().target.set((width.max(0), height.max(0)));
     }
 
+    /// 把封面占的最小尺寸设成 `width` × `height`。模板里给的是卡片用的大小；当缩略图
+    /// 用（比如搜索结果的旁边）时改小它，否则一行会被撑到 240 像素高。
+    ///
+    /// Sets the minimum size the cover takes to `width` × `height`. The
+    /// template gives the size for cards; make it smaller to use the widget
+    /// as a thumbnail (next to a search result, say), or a row gets stretched
+    /// to 240 pixels high.
+    pub fn set_request_size(&self, width: i32, height: i32) {
+        let imp = self.imp();
+        imp.picture.set_width_request(width.max(1));
+        imp.picture.set_height_request(height.max(1));
+    }
+
     /// 显示 `path` 处的图片，后台加载；`None` 或空串则清空。
     ///
     /// Shows the image at `path`, loading it in the background; `None` or an

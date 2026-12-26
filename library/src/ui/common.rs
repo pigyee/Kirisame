@@ -18,6 +18,7 @@
 //! that can cross threads; call `upgrade` on it back on the UI thread to get
 //! the real object, and only then touch the interface.
 
+use std::cell::RefCell;
 use std::path::Path;
 
 use adw::prelude::*;
@@ -33,8 +34,10 @@ use crate::ui::window::AppWindow;
 /// Response name of the "confirm" button of the dialog; "cancel" is the
 /// conventional name used by libadwaita for the other one.
 const CONFIRM: &str = "confirm";
-/// 确认对话框里"取消"按钮的响应名。Response name of the "cancel" button.
-const CANCEL: &str = "cancel";
+/// 确认对话框和其它对话框里"取消"按钮的响应名（libadwaita 约定的名字）。
+/// Response name of the "cancel" button of the confirmation dialog and of the
+/// other dialogs (the name libadwaita expects).
+pub(crate) const CANCEL: &str = "cancel";
 
 /// 时长文字的三种形态。The three shapes of the duration text.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -210,6 +213,50 @@ pub(crate) fn send_weak<T: glib::object::ObjectType>(object: &T) -> glib::SendWe
     glib::SendWeakRef::from(weak)
 }
 
+/// 一个只登记一个函数的回调位。控件不另外定义 GObject 信号时，用它把"用户选定了一条"
+/// 这类事件交给使用方；使用方在函数里用 `glib::clone!` 的弱引用捕获对话框和窗口，
+/// 不会形成循环引用。
+///
+/// A slot for exactly one callback. A widget that defines no GObject signal of
+/// its own uses it to hand events such as "the user picked one" to whoever
+/// uses it; that side captures dialogs and windows weakly with
+/// `glib::clone!`, so no reference cycle forms.
+pub struct Handler<F: ?Sized>(RefCell<Option<std::rc::Rc<F>>>);
+
+/// "选中的路径变了"的回调位：参数是新的路径，取消选择时是 `None`。
+///
+/// The callback slot for "the chosen path changed": the new path, or `None`
+/// when the choice was cancelled.
+pub type PickHandler = Handler<dyn Fn(Option<&Path>)>;
+
+impl<F: ?Sized> Default for Handler<F> {
+    fn default() -> Self {
+        Self(RefCell::new(None))
+    }
+}
+
+impl<F: ?Sized> Clone for Handler<F> {
+    fn clone(&self) -> Self {
+        Self(RefCell::new(self.0.borrow().clone()))
+    }
+}
+
+impl<F: ?Sized> Handler<F> {
+    /// 登记或替换函数。Registers or replaces the function.
+    pub fn set(&self, handler: std::rc::Rc<F>) {
+        *self.0.borrow_mut() = Some(handler);
+    }
+
+    /// 取出函数的一份引用。调用方先取出再调用，函数里再登记别的函数也不会撞上借用。
+    ///
+    /// Takes a reference to the function. The caller takes it out before
+    /// calling it, so that registering another function from inside it does
+    /// not hit the borrow.
+    pub fn get(&self) -> Option<std::rc::Rc<F>> {
+        self.0.borrow().clone()
+    }
+}
+
 /// 游戏显示用的名称：没有名称时退回路径的最后一段。
 ///
 /// The name to display for a game: the last path component without a name.
@@ -383,13 +430,13 @@ pub(crate) fn load_cover_async(
     );
 }
 
-/// 弹出确认对话框，用户点了确认按钮之后执行 `on_confirm`。
+/// 弹出确认对话框，用户点了确认按钮之后执行 `on_confirm`，返回弹出的那个对话框。
 ///
 /// 对话框挂在 `parent` 所在的窗口上。取消、按 Esc、点窗口外的关闭按钮都算取消。
 /// 确认按钮按"危险操作"的样式显示，默认响应是取消，所以直接回车不会触发它。
 ///
 /// Shows a confirmation dialog and runs `on_confirm` once the confirm button
-/// is clicked.
+/// is clicked; returns the dialog it showed.
 ///
 /// The dialog is attached to the window of `parent`. Cancel, Escape and the
 /// close button all count as cancelling. The confirm button uses the
@@ -401,7 +448,7 @@ pub(crate) fn confirm(
     body: &str,
     confirm_label: &str,
     on_confirm: impl FnOnce() + 'static,
-) {
+) -> adw::AlertDialog {
     let dialog = adw::AlertDialog::builder()
         .heading(heading)
         .body(body)
@@ -412,11 +459,16 @@ pub(crate) fn confirm(
     dialog.set_close_response(CANCEL);
     dialog.set_response_appearance(CONFIRM, adw::ResponseAppearance::Destructive);
     let parent = parent.clone();
+    // 异步块拿对话框的一份引用，本函数还要把原对象交给调用方。
+    // The async block gets its own reference to the dialog; this function
+    // still hands the object to its caller.
+    let shown = dialog.clone();
     glib::spawn_future_local(async move {
-        if dialog.choose_future(Some(&parent)).await == CONFIRM {
+        if shown.choose_future(Some(&parent)).await == CONFIRM {
             on_confirm();
         }
     });
+    dialog
 }
 
 // -------------------------------------------------------------------- games

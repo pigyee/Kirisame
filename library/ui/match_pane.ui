@@ -1,0 +1,111 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  搜索元数据的面板：一个搜索框、一行说明，下面是结果列表（每条：封面缩略图、标题、
+  副标题、"选定"按钮）。
+  Metadata search pane: a search entry, one line of explanation, then the list
+  of results (each: a cover thumbnail, a title, a subtitle and a "Select"
+  button).
+
+  添加游戏对话框和详情页的"匹配元数据"都用它。没有结果、正在搜索、出错时，列表的位置
+  换成一行文字（GtkStack 二选一）。
+  Used by the Add Game dialog and by "Match metadata" on the detail page.
+  While searching, without results, or on an error, a line of text replaces
+  the list (either side of a GtkStack).
+
+  结果的一行（AdwActionRow）在 src/ui/match_pane.rs 里用代码建，再放进模板里的列表。
+  需要翻译的文字也在那里设置。
+  A result row (AdwActionRow) is created in code in
+  src/ui/match_pane.rs and appended to the list in this template; the
+  translatable text is set there too.
+
+  修改模板后要同步修改 src/ui/match_pane.rs 里带 #[template_child] 的字段（按 id 对应）。
+  After changing this file, update the #[template_child] fields in
+  src/ui/match_pane.rs to match (they are linked by id).
+-->
+<interface>
+  <template class="Kr2MatchPane" parent="GtkBox">
+    <property name="orientation">vertical</property>
+    <property name="spacing">10</property>
+
+    <child>
+      <object class="GtkBox" id="search_row">
+        <property name="spacing">6</property>
+        <child>
+          <!-- 搜索词。回车等于点"搜索"。The search term; Enter is the same as
+               pressing Search. -->
+          <object class="GtkEntry" id="entry">
+            <property name="hexpand">True</property>
+          </object>
+        </child>
+        <child>
+          <object class="GtkButton" id="search_button">
+            <property name="child">
+              <!-- 图标 + 文字的按钮内容。Icon + label inside the button. -->
+              <object class="AdwButtonContent" id="search_content">
+                <property name="icon-name">edit-find-symbolic</property>
+              </object>
+            </property>
+          </object>
+        </child>
+      </object>
+    </child>
+
+    <child>
+      <!-- 一行说明（随使用的地方变化）。One line of explanation (it depends on
+           where the pane is used). -->
+      <object class="GtkLabel" id="hint">
+        <property name="halign">start</property>
+        <property name="xalign">0</property>
+        <property name="wrap">True</property>
+        <style>
+          <class name="caption"/>
+          <class name="dim-label"/>
+        </style>
+      </object>
+    </child>
+
+    <child>
+      <object class="GtkStack" id="content">
+        <property name="transition-type">none</property>
+        <property name="vhomogeneous">False</property>
+        <property name="hhomogeneous">False</property>
+
+        <child>
+          <!-- 正在搜索 / 没有结果 / 出错时的一行字。The line shown while
+               searching, without results, or on an error. -->
+          <object class="GtkLabel" id="status">
+            <property name="halign">center</property>
+            <property name="margin-top">12</property>
+            <property name="margin-bottom">12</property>
+            <property name="wrap">True</property>
+            <style>
+              <class name="dim-label"/>
+            </style>
+          </object>
+        </child>
+
+        <child>
+          <!-- 结果列表。最多撑到 max-content-height 那么高，再多就滚动。
+               The list of results. It grows up to max-content-height and
+               scrolls beyond that. -->
+          <object class="GtkScrolledWindow" id="scroller">
+            <property name="hscrollbar-policy">never</property>
+            <property name="has-frame">True</property>
+            <property name="max-content-height">320</property>
+            <property name="propagate-natural-height">True</property>
+            <property name="child">
+              <!-- 一个带圆角边框的列表（boxed-list 样式）。
+                   A list with rounded borders (the boxed-list style). -->
+              <object class="GtkListBox" id="list">
+                <property name="selection-mode">none</property>
+                <style>
+                  <class name="boxed-list"/>
+                </style>
+              </object>
+            </property>
+          </object>
+        </child>
+      </object>
+    </child>
+  </template>
+</interface>

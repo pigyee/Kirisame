@@ -31,14 +31,16 @@ feature-compatible implementations, selected by the root CMake option
 | `src/launcher.rs` | 查找并启动引擎可执行文件。Finding and launching the engine executables. |
 | `src/http.rs` | HTTP 客户端，以及把工作挪到后台线程的工具。HTTP client, and helpers for moving work off the UI thread. |
 | `src/vndb.rs`、`src/touchgal.rs`、`src/meta.rs` | 元数据来源（VNDB、TouchGal）和它们的统一入口。Metadata sources (VNDB, TouchGal) and their shared entry point. |
+| `src/scanner.rs` | 从目录或 XP3 路径猜游戏标题、识别游戏文件，并扫描批量导入候选。Guesses titles, recognises game files and scans candidates for bulk import. |
 | `src/cover.rs` | 封面缓存。The cover cache. |
 | `src/webdav.rs`、`src/sync.rs` | WebDAV 客户端；存档打包与云端同步。The WebDAV client; packing saves and syncing them. |
 | `src/playtime.rs` | 游玩时长记录。Playtime tracking. |
 | `src/testsupport.rs` | 只在测试里编译的工具：会记录请求的假 HTTP 服务器、临时目录。Test-only helpers: an HTTP server that records requests, scratch directories. |
 | `src/app.rs` | 应用对象与启动流程。Application object and start-up. |
-| `src/ui/` | 界面，一个控件一个模块：`common.rs`（各页面共用的小工具）、`cover.rs`（封面控件）、`game_card.rs`（卡片）、`library_page.rs`、`detail_page.rs`、`stats_page.rs`、`settings_page.rs`（四个页面）、`window.rs`（主窗口，持有计时器和封面缓存）。每个模块的说明里有一张表。UI, one module per widget: `common.rs` (helpers shared by the pages), `cover.rs` (the cover widget), `game_card.rs` (a card), `library_page.rs`, `detail_page.rs`, `stats_page.rs`, `settings_page.rs` (the four pages) and `window.rs` (the main window, owning the tracker and the cover cache). Each module's docs hold a table. |
+| `src/ui/` | 界面，一个控件一个模块：`common.rs`（各页面共用的小工具）、`cover.rs`（封面控件）、`game_card.rs`（卡片）、`library_page.rs`、`detail_page.rs`、`stats_page.rs`、`settings_page.rs`（四个页面）、`match_pane.rs`（元数据搜索结果）、`add_game_dialog.rs`（添加游戏）、`batch_import_dialog.rs`（批量导入）、`window.rs`（主窗口，持有计时器和封面缓存）。每个模块的说明里有一张表。UI, one module per widget: `common.rs` (helpers shared by the pages), `cover.rs` (the cover widget), `game_card.rs` (a card), `library_page.rs`, `detail_page.rs`, `stats_page.rs`, `settings_page.rs` (the four pages), `match_pane.rs` (metadata search results), `add_game_dialog.rs` (Add Game), `batch_import_dialog.rs` (Import in Bulk) and `window.rs` (the main window, owning the tracker and the cover cache). Each module's docs hold a table. |
 | `ui/*.ui` | 界面控件的 GtkBuilder 模板，与 `src/ui/` 里的模块同名。GtkBuilder templates, named after the modules in `src/ui/`. |
-| `tests/*.rs` | 集成测试：对着 `tests/library/webdav-test-server.py` 这个真的 WebDAV 服务器跑（`webdav.rs`、`sync.rs`），以及真的把窗口按模板建出来的冒烟测试（`window.rs`）。Integration tests against a real WebDAV server, `tests/library/webdav-test-server.py` (`webdav.rs`, `sync.rs`), plus a smoke test that builds the window from its templates for real (`window.rs`). |
+| `tests/*.rs` | 集成测试：`webdav.rs`、`sync.rs` 对着 `tests/library/webdav-test-server.py` 这个真的 WebDAV 服务器跑；`window.rs` 在测试自己启动的 `gtk4-broadwayd` 上走添加、导入、匹配和多选流程；`snapshots.rs` 画页面和对话框的离屏截图。 Integration tests: `webdav.rs` and `sync.rs` use the real WebDAV server in `tests/library/webdav-test-server.py`; `window.rs` exercises Add, Import, Match and selection flows on a `gtk4-broadwayd` started by the test; `snapshots.rs` renders offscreen page and dialog snapshots. |
+| `tests/support/ui.rs` | 界面集成测试共用工具：临时数据目录、代理隔离、`gtk4-broadwayd` 无头显示、主循环等待、截图和 PNG 辅助函数。 Shared UI integration-test helpers: scratch data, proxy isolation, a headless `gtk4-broadwayd` display, main-loop waits, snapshots and PNG helpers. |
 | `CMakeLists.txt` | `KR2_LIBRARY_IMPL=rust` 时调用 cargo 的规则。The rules that drive cargo when `KR2_LIBRARY_IMPL=rust`. |
 
 ## 构建与测试 / Build and test
@@ -72,15 +74,17 @@ cargo fmt --check
 The integration tests start `tests/library/webdav-test-server.py` themselves, so
 `python3` is needed.
 
-窗口冒烟测试（`tests/window.rs`）真的把主窗口、三个页面和一个详情页按模板建出来，
-需要一个能连上的显示（X11、Wayland）。窗口不会显示出来；没有显示时测试跳过，照常
-算通过。要确认它真的跑了（比如 CI 里），设 `KR2_REQUIRE_DISPLAY=1`：这时打不开显示
-直接判失败。
-The window smoke test (`tests/window.rs`) builds the main window, its three
-pages and a detail page from the templates for real, so it needs a display it
-can open (X11, Wayland). No window is shown; without a display the test is
-skipped and counts as passed. To make sure it really ran (in CI, say), set
-`KR2_REQUIRE_DISPLAY=1`: then a display that cannot be opened fails the test.
+窗口集成测试（`tests/window.rs`）会自己启动 `gtk4-broadwayd`，在看不见的 Broadway 显示上真的创建主窗口，并覆盖添加游戏、选择元数据、批量导入、匹配元数据和多选移除。测试用 `tests/support/ui.rs` 把 `XDG_DATA_HOME` 指到临时目录，并把 HTTP 代理挡到本机拒绝端口，不碰真实数据库和网络。没有 `gtk4-broadwayd` 时跳过；设 `KR2_REQUIRE_DISPLAY=1` 时缺少无头显示直接判失败。
+
+The window integration test (`tests/window.rs`) starts `gtk4-broadwayd` itself and creates the real main window on an invisible Broadway display. It covers Add Game, picking metadata, Import in Bulk, Match metadata and batch removal. `tests/support/ui.rs` redirects `XDG_DATA_HOME` to a scratch directory and points HTTP proxies at a refusing local port, so it touches neither the real database nor the network. Without `gtk4-broadwayd` it is skipped; with `KR2_REQUIRE_DISPLAY=1`, a missing headless display fails the test.
+
+离屏截图（`tests/snapshots.rs`）会画游戏库、多选模式、统计、设置、详情和 M4 对话框。图片不做像素对比；设 `KR2_SNAPSHOT_DIR` 可以保存 PNG 供目视检查：
+
+```sh
+KR2_SNAPSHOT_DIR=$PWD/build/kr2-snapshots cargo test --locked --manifest-path library/Cargo.toml --test snapshots -- --nocapture
+```
+
+The offscreen snapshot test (`tests/snapshots.rs`) renders the library, selection mode, stats, settings, detail page and M4 dialogs. Images are not pixel-compared; set `KR2_SNAPSHOT_DIR` to save PNGs for visual inspection. The helper uses `gtk4-broadwayd` rather than the GTK3 `broadwayd`.
 
 代码使用 2024 edition，至少需要 Rust 1.85（实际验证过的版本是 1.100.1）；系统要有
 GTK 4.12 与 libadwaita 1.5 的开发文件。
