@@ -31,7 +31,7 @@ jobs:
           [ -n "$version" ] || { echo "cannot find project(... VERSION ...) in CMakeLists.txt"; exit 1; }
           [ "$REF_TYPE" = tag ] || { echo "run this workflow on a tag, not on a $REF_TYPE"; exit 1; }
           case "$TAG" in
-            "v$version"|"v$version-*") echo "tag $TAG matches project version $version" ;;
+            "v$version"|"v$version-"?*) echo "tag $TAG matches project version $version" ;;
             *) echo "tag $TAG does not match project version $version in CMakeLists.txt"
                echo "(expected v$version, or v$version with a suffix such as -rc1)"
                exit 1 ;;

@@ -63,7 +63,15 @@ Debian/Ubuntu 可以用脚本一次装好所有依赖。脚本会通过 `apt-get
 | `KR2_LIBRARY_IMPL` | cpp | 游戏库前端的实现：`cpp`（C++ 版）、`rust`（Rust 版，需要 cargo）或 `off`（不构建前端） |
 | `KR2_PERMISSIVE` | ON | 放宽旧代码在新编译器上的部分诊断 |
 
-`-DKR2_LIBRARY_IMPL=rust` 时由 cargo 构建前端，产物同样在 `build/linux/bin/kirisame-library`；`cmake --build build/linux --target kirisame-library-check` 会运行它的格式检查、clippy 和单元测试。Rust 版的目录布局和维护约定见 [library/README.md](../library/README.md)。
+`-DKR2_LIBRARY_IMPL=rust` 时由 cargo 构建前端，产物同样在 `build/linux/bin/kirisame-library`。只构建 Rust 前端而不构建引擎时，可以单独配置一棵构建树：
+
+```sh
+cmake -S . -B build/library-only -G Ninja -DKR2_LIBRARY_ONLY=ON -DKR2_LIBRARY_IMPL=rust
+cmake --build build/library-only --target kirisame-library
+KR2_REQUIRE_DISPLAY=1 cmake --build build/library-only --target kirisame-library-check
+```
+
+最后一条执行格式检查、Clippy 和单元/集成测试，需要 Python 3 和 GTK4 版的 `gtk4-broadwayd`（Ubuntu 24.04 的 `libgtk-4-bin`）。Rust 版的目录布局和截图测试见 [library/README.md](../library/README.md)。
 
 如果 `.csd` 到 `.csb` 的转换出现问题，可以设置 `-DKR2_BUILD_UI_RESOURCES=OFF`，再用 `scripts/linux/import-apk-assets.sh` 从 Kirikiroid2 1.3.9 的 APK 中导入已发布的界面资源。此时字体、光标和 `.csb` 布局都需要齐全。
 
@@ -162,5 +170,7 @@ The Build workflow runs component tests, the full package build and Rust fronten
 ### 草稿 Release / Draft releases
 
 `.github/workflows/release.yml` 只在 `v*` 标签上运行（也可以手工选择已有标签重试）。它先检查标签是否匹配 `CMakeLists.txt` 的项目版本，再调用整个 Build workflow；Build 通过后将 AppImage 和 `.deb` 放进 **Draft Release**。它不会自动 Publish：发布说明、预发行标记以及 pacman/Flatpak 等额外资产由维护者在 GitHub 网页中补齐后手动 Publish。带 `-rc1`、`-beta2` 等后缀的标签会自动标为 pre-release。若同标签已有 Draft，只替换构建资产；若已是公开 Release，流程拒绝覆盖。
+
+推送新标签前，请确认它指向包含两份工作流的提交。不要移动已有标签（例如已经发布的 `v1.3.9`）；应给下一版使用新版本号，或给当前项目版本使用尚未占用的预发行后缀。
 
 `.github/workflows/release.yml` runs only for `v*` tags (or a manual retry using an existing tag). It validates the tag against the project version in `CMakeLists.txt`, calls the complete Build workflow, and places the AppImage and `.deb` in a **Draft Release**. It never publishes automatically: maintainers add release notes, the pre-release choice and any pacman/Flatpak assets in the GitHub web UI before publishing. Tags with `-rc1` or `-beta2` are marked pre-releases. An existing draft gets fresh assets; an already published release is never overwritten.
