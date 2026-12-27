@@ -182,6 +182,11 @@
             <property name="child">
               <object class="GtkFlowBox" id="flow">
                 <property name="selection-mode">single</property>
+                <!-- 只替换主页网格的整格高亮。
+                     Override whole-cell highlights only in the library grid. -->
+                <style>
+                  <class name="kr2-library-grid"/>
+                </style>
                 <property name="homogeneous">True</property>
                 <property name="min-children-per-line">2</property>
                 <property name="max-children-per-line">12</property>

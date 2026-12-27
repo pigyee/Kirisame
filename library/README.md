@@ -25,7 +25,7 @@ fallback in `cpp/`; both produce a binary named `kirisame-library`.
 | `src/paths.rs` | 数据目录和文件的位置。Locations of the data directory and files. |
 | `src/launcher.rs` | 查找并启动引擎可执行文件。Finding and launching the engine executables. |
 | `src/http.rs` | HTTP 客户端，以及把工作挪到后台线程的工具。HTTP client, and helpers for moving work off the UI thread. |
-| `src/vndb.rs`、`src/touchgal.rs`、`src/meta.rs` | 元数据来源（VNDB、TouchGal）和它们的统一入口。Metadata sources (VNDB, TouchGal) and their shared entry point. |
+| `src/vndb.rs`、`src/meta.rs` | VNDB 客户端及元数据条目。The VNDB client and metadata entries. |
 | `src/scanner.rs` | 从目录或 XP3 路径猜游戏标题、识别游戏文件，并扫描批量导入候选。Guesses titles, recognises game files and scans candidates for bulk import. |
 | `src/cover.rs` | 封面缓存。The cover cache. |
 | `src/webdav.rs`、`src/sync.rs` | WebDAV 客户端；存档打包与云端同步。The WebDAV client; packing saves and syncing them. |
@@ -92,6 +92,12 @@ The offscreen snapshot test (`tests/snapshots.rs`) renders the library, selectio
 The code uses the 2024 edition. Use current stable Rust and Cargo; the
 locked dependencies need a newer toolchain than the edition minimum.
 Install the GTK 4.12 and libadwaita 1.5 development files.
+
+## 元数据 / Metadata
+
+Rust 版只通过 VNDB 搜索和刷新元数据。旧 TouchGal 游戏的资料、编号、WebDAV 存档目录和本地封面不做迁移；没有缓存的旧封面不再自动下载。旧的元数据来源设置保留在库里，Rust 不读取它。手动重新匹配旧游戏会写入新的 VNDB 编号，之后云同步会使用新编号对应的目录；不会搬动原目录的存档。
+
+The Rust frontend only searches and refreshes metadata through VNDB. Existing TouchGal game details, IDs, WebDAV save paths and cached covers are left as they are. Missing legacy covers are not downloaded. The old source setting stays in the database and is ignored by the Rust frontend. Manually rematching a legacy game writes its new VNDB id; future syncs use the new directory without moving saves from the old one.
 
 ## 维护约定 / Conventions
 

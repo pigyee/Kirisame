@@ -34,17 +34,17 @@ gio = "0.22"
 # statically, so the result does not depend on the system's libsqlite3.
 rusqlite = { version = "0.37", features = ["bundled"] }
 
-# HTTP 客户端（VNDB / TouchGal / WebDAV）。同步 API，耗时调用放到后台线程里跑。
+# HTTP 客户端（VNDB / WebDAV）。同步 API，耗时调用放到后台线程里跑。
 # platform-verifier：用系统信任的证书校验 HTTPS，自己签证书的 NAS 网盘才能连上
 # （与 C++ 版用系统证书库的行为一致）。
-# HTTP client (VNDB / TouchGal / WebDAV). Synchronous API; long calls run on
+# HTTP client (VNDB / WebDAV). Synchronous API; long calls run on
 # background threads. "platform-verifier" validates HTTPS with the system
 # trust store so that NAS servers with their own certificates work (matching
 # the C++ version, which uses the system certificate store).
 ureq = { version = "3", features = ["gzip", "platform-verifier"] }
 
-# JSON（VNDB / TouchGal 的返回值和请求体、标签列表）。
-# JSON (VNDB / TouchGal requests and responses, tag lists).
+# JSON（VNDB 的返回值和请求体、标签列表）。
+# JSON (VNDB requests and responses, tag lists).
 serde_json = "1"
 
 # WebDAV PROPFIND 的 207 响应是 XML。

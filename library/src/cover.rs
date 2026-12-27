@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-//! 封面缓存：把 VNDB / TouchGal 的封面下载到数据目录的 `covers/` 下，下载时就缩小并
+//! 封面缓存：把 VNDB 封面下载到数据目录的 `covers/` 下，下载时就缩小并
 //! 统一转成 JPEG。对应 C++ 版的 `CoverCache.cpp`。
 //!
 //! 文件名是封面地址的 SHA-1，所以同一个地址永远对应同一个文件，与内容无关；扩展名
@@ -14,7 +14,7 @@
 //! 与 C++ 版的差别：C++ 先把下载内容写到 `.part` 文件再解码，这里直接在内存里解码，
 //! 成功后才原子地写出最终的 JPEG，所以中途失败不会留下任何文件。
 //!
-//! The cover cache: downloads covers from VNDB / TouchGal into `covers/`
+//! The cover cache: downloads covers from VNDB into `covers/`
 //! under the data directory, downscaling them and converting them to JPEG on
 //! the way in; the counterpart of `CoverCache.cpp` in the C++ version.
 //!

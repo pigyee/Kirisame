@@ -543,18 +543,12 @@ impl DetailPage {
         imp.original_label
             .set_visible(!game.original_name.is_empty() && game.original_name != game.name);
 
-        // 元数据站点上的页面。
-        // The page on the metadata site.
-        imp.site_link.set_visible(!game.vndb_id.is_empty());
-        if !game.vndb_id.is_empty() {
-            imp.site_link.set_uri(&crate::meta::page_url(&game.vndb_id));
-            imp.site_link
-                .set_label(&tr(if game.vndb_id.starts_with("tg:") {
-                    "open_touchgal"
-                } else {
-                    "open_vndb"
-                }));
-        }
+        // 只有有效的 VNDB 编号才有站点链接。
+        // Only a valid VNDB id gets a link.
+        let uri = crate::meta::page_url(&game.vndb_id);
+        imp.site_link.set_visible(!uri.is_empty());
+        imp.site_link.set_uri(&uri);
+        imp.site_link.set_label(&tr("open_vndb"));
 
         imp.status
             .set_selected(u32::try_from(game.status).unwrap_or(0).min(3));
@@ -651,13 +645,13 @@ impl DetailPage {
             return;
         }
         imp.cover_loading.set(false);
-        match cover_source(game) {
+        let covers = self.cover_cache();
+        match cover_source(game, &covers) {
             CoverSource::File(path) => imp.cover.set_path(Some(&path)),
             CoverSource::None => imp.cover.set_path(None),
             CoverSource::Download(url) => {
                 imp.cover.set_path(None);
                 imp.cover_loading.set(true);
-                let covers = self.cover_cache();
                 let game_id = game.id;
                 let this = send_weak(self);
                 let request = url.clone();

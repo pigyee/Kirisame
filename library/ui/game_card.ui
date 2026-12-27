@@ -43,6 +43,12 @@
             <property name="hexpand">True</property>
             <property name="valign">start</property>
             <property name="overflow">hidden</property>
+            <!-- 底色留在框上，悬浮时不会随图片一起变色。
+                 The background belongs to the frame, so it does not fade
+                 with the image on hover. -->
+            <style>
+              <class name="kr2-card-cover"/>
+            </style>
             <property name="child">
               <object class="GtkBox">
                 <property name="width-request">160</property>

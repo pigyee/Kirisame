@@ -1,68 +1,19 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-//! 元数据的统一入口。VNDB 和 TouchGal 两个来源共用一种条目结构 [`MetaEntry`]，
-//! [`search`] 按设置里的 `meta_source` 决定去哪儿搜。对应 C++ 版的 `MetaSource.cpp`。
+//! VNDB 元数据及其写入游戏记录的方式。
 //!
-//! `MetaEntry` 对应 C++ 的 `VndbEntry`（定义在 `VndbClient.hpp`）。C++ 里 TouchGal 的
-//! 条目也用那个结构体，所以名字里带着 Vndb；这里改成中性的名字。
+//! 已存的旧来源编号仍留在数据库中，避免改变它们对应的云存档目录，但不用于 VNDB 查询。
 //!
-//! 条目的 `id` 带着来源信息：VNDB 是 `v17`，TouchGal 是 `tg:<unique_id>`。界面层只认
-//! `MetaEntry`，不需要知道它从哪儿来。
+//! VNDB metadata and how it is applied to game records.
 //!
-//! Single entry point for metadata. VNDB and TouchGal share one entry type,
-//! [`MetaEntry`], and [`search`] picks the source from the `meta_source`
-//! setting; the counterpart of `MetaSource.cpp` in the C++ version.
-//!
-//! `MetaEntry` corresponds to `VndbEntry` (defined in `VndbClient.hpp`). The
-//! C++ version uses that struct for TouchGal entries too, hence the name;
-//! this one is called something neutral instead.
-//!
-//! The `id` tells the source: `v17` for VNDB, `tg:<unique_id>` for TouchGal.
-//! The UI only knows `MetaEntry` and does not need to know where it came
-//! from.
+//! Legacy source IDs stay in the database to preserve their cloud save paths,
+//! but are not used for VNDB lookups.
 
 use crate::model::Game;
-use crate::{db::Database, settings, touchgal::TouchGalClient, vndb::VndbClient};
 
-/// 元数据的来源。Where the metadata comes from.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Source {
-    /// VNDB（<https://vndb.org>）。
-    Vndb,
-    /// TouchGal（<https://www.touchgal.ink>）。
-    TouchGal,
-}
-
-impl Source {
-    /// 解析设置里的取值。只有 `"touchgal"` 表示 TouchGal，其余一律按 VNDB 处理，
-    /// 这样旧设置或拼错的值不会让搜索失效。
-    ///
-    /// Parses the value of the setting. Only `"touchgal"` means TouchGal;
-    /// everything else is VNDB, so that an old or mistyped setting cannot
-    /// break searching.
-    pub fn parse(setting: &str) -> Self {
-        if setting == "touchgal" {
-            Self::TouchGal
-        } else {
-            Self::Vndb
-        }
-    }
-
-    /// 写回设置时用的字符串。The string stored in the setting.
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Vndb => "vndb",
-            Self::TouchGal => "touchgal",
-        }
-    }
-}
-
-/// 一条元数据：一个游戏在 VNDB 或 TouchGal 上的资料。
-///
-/// Metadata of one game as found on VNDB or TouchGal.
+/// 一条游戏的 VNDB 元数据。One game's VNDB metadata.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct MetaEntry {
-    /// 来源里的编号：VNDB 是 `"v17"`，TouchGal 是 `"tg:<unique_id>"`。
-    /// Id at the source: `"v17"` on VNDB, `"tg:<unique_id>"` on TouchGal.
+    /// VNDB 编号，如 `"v17"`。VNDB id, such as `"v17"`.
     pub id: String,
     /// 主标题（原语言或罗马字）。Main title (original language or romanized).
     pub title: String,
@@ -71,9 +22,8 @@ pub struct MetaEntry {
     pub localized_title: String,
     /// 封面地址。Cover URL.
     pub cover_url: String,
-    /// 封面的敏感程度：0 安全，1 擦边，2 露骨。TouchGal 的条目恒为 0。
-    /// How explicit the cover is: 0 safe, 1 suggestive, 2 explicit. Always 0
-    /// for TouchGal entries.
+    /// 封面的敏感程度：0 安全，1 擦边，2 露骨。
+    /// How explicit the cover is: 0 safe, 1 suggestive, 2 explicit.
     pub cover_sexual: i32,
     /// 简介（已去掉标记）。Description, with markup stripped.
     pub description: String,
@@ -102,30 +52,6 @@ impl MetaEntry {
         } else {
             &self.localized_title
         }
-    }
-
-    /// 这个条目来自哪个来源；编号认不出来时为 `None`。
-    ///
-    /// Which source the entry came from; `None` for an unrecognized id.
-    pub fn source(&self) -> Option<Source> {
-        if self.id.starts_with("tg:") {
-            Some(Source::TouchGal)
-        } else if self.id.starts_with('v')
-            && self.id[1..].bytes().all(|byte| byte.is_ascii_digit())
-            && self.id.len() > 1
-        {
-            Some(Source::Vndb)
-        } else {
-            None
-        }
-    }
-
-    /// 条目在来源网站上的页面地址；认不出来源时为空串。
-    ///
-    /// Address of the entry's page at its source; empty for an unknown
-    /// source.
-    pub fn page_url(&self) -> String {
-        page_url(&self.id)
     }
 
     /// 是否允许下载封面：有地址，而且设置了隐藏敏感封面时它不能是擦边或露骨的。
@@ -163,180 +89,36 @@ impl MetaEntry {
     }
 }
 
-/// 编号对应的页面地址。VNDB 的 `"v17"` 对应 `https://vndb.org/v17`，TouchGal 的
-/// `"tg:<unique_id>"` 对应它的游戏页；别的编号得到空串。
-///
-/// 游戏记录里的 `vndb_id` 列也存的是 TouchGal 的编号，所以详情页"在网站上打开"直接
-/// 用这个函数。
-///
-/// The page address for an id: `"v17"` (VNDB) maps to `https://vndb.org/v17`,
-/// `"tg:<unique_id>"` (TouchGal) to its game page; any other id yields an
-/// empty string.
-///
-/// The `vndb_id` column of a game holds TouchGal ids too, so the detail
-/// page's "open on the website" calls this function directly.
+/// 判断编号是否为 `v` 加数字，供详情链接和 VNDB 刷新共用。
+/// Checks for a `v` followed by digits, for detail links and VNDB refreshes.
+pub(crate) fn is_vndb_id(id: &str) -> bool {
+    id.strip_prefix('v').is_some_and(|digits| {
+        !digits.is_empty() && digits.bytes().all(|byte| byte.is_ascii_digit())
+    })
+}
+
+/// 有效 VNDB 编号的页面地址；其他编号（包括旧来源编号）不给链接。
+/// Page URL for a valid VNDB id; other ids, including legacy ones, have no link.
 pub fn page_url(id: &str) -> String {
-    if let Some(unique_id) = id.strip_prefix("tg:") {
-        if unique_id.is_empty() {
-            return String::new();
-        }
-        return format!("https://www.touchgal.ink/galgame/{unique_id}");
+    if is_vndb_id(id) {
+        format!("https://vndb.org/{id}")
+    } else {
+        String::new()
     }
-    if id.starts_with('v') {
-        return format!("https://vndb.org/{id}");
-    }
-    String::new()
-}
-
-/// 设置里的来源。读不到设置时按 VNDB。
-/// The source from the settings; VNDB when it cannot be read.
-pub fn current(db: &Database) -> Source {
-    Source::parse(&settings::get(db, settings::keys::META_SOURCE, "vndb"))
-}
-
-/// 按标题搜索，来源取自设置。同步函数，放到后台线程调用。
-///
-/// Searches by title using the source from the settings. Synchronous; call
-/// it on a background thread.
-pub fn search(db: &Database, query: &str, limit: usize) -> Result<Vec<MetaEntry>, String> {
-    search_from(current(db), db, query, limit)
-}
-
-/// 按设置里的来源建好的一次搜索。客户端在借数据库的时候建好（token、标题语言都在
-/// 里面），之后 [`Searcher::search`] 联网时不用再碰数据库，可以整个搬到后台线程。
-///
-/// One search with its client built from the source in the settings. The
-/// client is built while the database is borrowed (token and title language
-/// are in there); [`Searcher::search`] then needs no database while it is on
-/// the network, so the whole searcher can move to a background thread.
-pub enum Searcher {
-    Vndb(VndbClient),
-    TouchGal(TouchGalClient),
-}
-
-impl Searcher {
-    /// 按 `source` 建客户端。Builds the client for `source`.
-    pub fn new(source: Source, db: &Database) -> Self {
-        match source {
-            Source::Vndb => Self::Vndb(VndbClient::from_settings(db)),
-            Source::TouchGal => Self::TouchGal(TouchGalClient::new()),
-        }
-    }
-
-    /// 按标题搜索，最多 `limit` 条。同步函数，放到后台线程调用。
-    ///
-    /// Searches by title, at most `limit` entries. Synchronous; call it on a
-    /// background thread.
-    pub fn search(&self, query: &str, limit: usize) -> Result<Vec<MetaEntry>, String> {
-        match self {
-            Self::Vndb(client) => client.search(query, limit),
-            Self::TouchGal(client) => client.search(query, limit),
-        }
-    }
-}
-
-/// 用指定的来源搜索。[`search`] 的可测试形式。
-///
-/// Searches with a given source. The testable form of [`search`].
-pub fn search_from(
-    source: Source,
-    db: &Database,
-    query: &str,
-    limit: usize,
-) -> Result<Vec<MetaEntry>, String> {
-    Searcher::new(source, db).search(query, limit)
-}
-
-/// 按 VNDB 编号精确查询。同步函数，放到后台线程调用。
-///
-/// Looks one entry up by its VNDB id. Synchronous; call it on a background
-/// thread.
-pub fn vndb_by_id(db: &Database, id: &str) -> Result<Option<MetaEntry>, String> {
-    VndbClient::from_settings(db).by_id(id)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::db;
 
     #[test]
-    fn the_setting_only_knows_two_sources() {
-        assert_eq!(Source::parse("vndb"), Source::Vndb);
-        assert_eq!(Source::parse("touchgal"), Source::TouchGal);
-        // 空、拼错、大小写不同都退回 VNDB。
-        // Empty, mistyped or differently cased values fall back to VNDB.
-        for setting in ["", "vn", "TouchGal", "touchgal "] {
-            assert_eq!(Source::parse(setting), Source::Vndb, "{setting:?}");
-        }
-        for source in [Source::Vndb, Source::TouchGal] {
-            assert_eq!(Source::parse(source.as_str()), source);
-        }
-    }
-
-    #[test]
-    fn the_source_comes_from_the_database() {
-        let database = db::Database::open_in_memory().unwrap();
-        assert_eq!(current(&database), Source::Vndb);
-        settings::set(&database, settings::keys::META_SOURCE, "touchgal").unwrap();
-        assert_eq!(current(&database), Source::TouchGal);
-        settings::set(&database, settings::keys::META_SOURCE, "nonsense").unwrap();
-        assert_eq!(current(&database), Source::Vndb);
-    }
-
-    #[test]
-    fn ids_map_to_pages() {
+    fn only_vndb_ids_map_to_pages() {
         assert_eq!(page_url("v17"), "https://vndb.org/v17");
         assert_eq!(page_url("v12345"), "https://vndb.org/v12345");
-        assert_eq!(
-            page_url("tg:abc123"),
-            "https://www.touchgal.ink/galgame/abc123"
-        );
-        // 没有编号、认不出的编号都得到空串，界面据此隐藏"在网站上打开"。
-        // No id or an unknown one yields an empty string, and the UI hides
-        // "open on the website" accordingly.
-        assert_eq!(page_url(""), "");
-        assert_eq!(page_url("tg:"), "");
-        assert_eq!(page_url("g12"), "");
-    }
-
-    #[test]
-    fn the_source_is_told_from_the_id() {
-        assert_eq!(
-            MetaEntry {
-                id: "v17".into(),
-                ..Default::default()
-            }
-            .source(),
-            Some(Source::Vndb)
-        );
-        assert_eq!(
-            MetaEntry {
-                id: "tg:abc".into(),
-                ..Default::default()
-            }
-            .source(),
-            Some(Source::TouchGal)
-        );
-        // "v" 后面不全是数字的不算 VNDB 编号。
-        // Anything after the "v" that is not all digits is no VNDB id.
-        assert_eq!(
-            MetaEntry {
-                id: "venus".into(),
-                ..Default::default()
-            }
-            .source(),
-            None
-        );
-        assert_eq!(
-            MetaEntry {
-                id: "v".into(),
-                ..Default::default()
-            }
-            .source(),
-            None
-        );
-        assert_eq!(MetaEntry::default().source(), None);
+        for id in ["", "tg:abc123", "v", "venus", "v１７", "g12"] {
+            assert!(!is_vndb_id(id), "{id:?}");
+            assert_eq!(page_url(id), "", "{id:?}");
+        }
     }
 
     #[test]

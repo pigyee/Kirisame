@@ -38,10 +38,11 @@
 #[path = "support/ui.rs"]
 mod support;
 
+use std::path::Path;
 use std::time::Duration;
 
 use adw::prelude::*;
-use gtk::gdk;
+use gtk::{gdk, graphene};
 
 use kirisame_library::meta::MetaEntry;
 use kirisame_library::model::Game;
@@ -56,7 +57,7 @@ use support::*;
 
 /// 窗口级截图的尺寸，也用作无头窗口的最小尺寸。
 /// Size of window-level snapshots and minimum size of the headless window.
-const WINDOW_SIZE: (i32, i32) = (1280, 760);
+const WINDOW_SIZE: (i32, i32) = (1360, 760);
 
 /// 一组假的搜索结果：两个标题、发售日、开发商都齐全，封面地址各不相同。
 ///
@@ -192,13 +193,152 @@ fn assert_grid_cover_heights(page: &gtk::Widget, games: &[Game]) -> i32 {
         let game = card.game().expect("the game in the card");
         let picture = cover_picture(card.upcast_ref());
         assert_eq!(picture.height(), 180, "cover height for {}", game.name);
-        assert_eq!(picture.content_fit(), gtk::ContentFit::Cover);
+        assert_eq!(picture.content_fit(), gtk::ContentFit::ScaleDown);
         assert_eq!(picture.paintable().is_some(), !game.cover_path.is_empty());
         if game.id == games[0].id {
             first_width = Some(picture.width());
         }
     }
     first_width.expect("the first game's cover width")
+}
+
+/// 加载应用的实际 CSS；测试窗口不会走应用的启动入口。
+/// Loads production CSS; the test window bypasses the application entry point.
+fn install_test_css() {
+    let provider = gtk::CssProvider::new();
+    let errors = std::rc::Rc::new(std::cell::Cell::new(0));
+    let counted = errors.clone();
+    provider.connect_parsing_error(move |_, _, error| {
+        eprintln!("invalid application CSS: {error}");
+        counted.set(counted.get() + 1);
+    });
+    provider.load_from_string(kirisame_library::app::GLOBAL_CSS);
+    assert_eq!(errors.get(), 0);
+    gtk::style_context_add_provider_for_display(
+        &gdk::Display::default().expect("a headless display"),
+        &provider,
+        gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
+    );
+}
+
+/// 在四边中心各画一个不同颜色的标记。Adds a distinct marker to each edge.
+fn edge_markers(width: i32, height: i32) -> [(i32, i32, u32); 4] {
+    [
+        (width / 2 - 10, 0, 0xe02828ff),
+        (width - 20, height / 2 - 10, 0x25da39ff),
+        (width / 2 - 10, height - 20, 0x283ce0ff),
+        (0, height / 2 - 10, 0xe0d128ff),
+    ]
+}
+
+/// 给合成封面加标记，让纯色图掩盖不了裁切。
+/// Marks a synthetic cover so that a solid fill cannot hide cropping.
+fn mark_cover(path: &Path, (width, height): (i32, i32)) {
+    let pixbuf = gdk_pixbuf::Pixbuf::from_file(path).expect("load the cover fixture");
+    for (x, y, colour) in edge_markers(width, height) {
+        pixbuf.new_subpixbuf(x, y, 20, 20).fill(colour);
+    }
+    pixbuf.savev(path, "png", &[]).expect("save the markers");
+}
+
+/// 取游戏对应的卡片，不依赖当前排序。Finds a card independently of the sort order.
+fn card_for(page: &gtk::Widget, game: &Game) -> GameCard {
+    find_all(page, "Kr2GameCard")
+        .into_iter()
+        .filter_map(|widget| widget.downcast::<GameCard>().ok())
+        .find(|card| card.game().is_some_and(|data| data.id == game.id))
+        .expect("a card for the fixture")
+}
+
+/// 计算图片预期的实际绘制区，而不是把整个封面框当成图片。
+/// Computes the expected image bounds rather than treating the whole frame as the image.
+fn image_bounds(picture: &gtk::Picture, page: &gtk::Widget) -> (graphene::Rect, f32) {
+    let frame = picture
+        .compute_bounds(page)
+        .expect("picture bounds on the page");
+    let image = picture.paintable().expect("loaded cover");
+    let (width, height) = (
+        image.intrinsic_width() as f32,
+        image.intrinsic_height() as f32,
+    );
+    let scale = 1.0_f32
+        .min(frame.width() / width)
+        .min(frame.height() / height);
+    let (width, height) = (width * scale, height * scale);
+    (
+        graphene::Rect::new(
+            frame.x() + (frame.width() - width) / 2.0,
+            frame.y() + (frame.height() - height) / 2.0,
+            width,
+            height,
+        ),
+        scale,
+    )
+}
+
+/// 图片等比居中后，四边的标记应仍在预期位置。
+/// All four markers must remain at the expected positions after aspect fitting.
+fn assert_uncropped(page: &gtk::Widget, texture: &gdk::Texture, game: &Game, size: (i32, i32)) {
+    let picture = cover_picture(card_for(page, game).upcast_ref());
+    let image = picture.paintable().expect("loaded cover");
+    assert_eq!((image.intrinsic_width(), image.intrinsic_height()), size);
+    let (bounds, scale) = image_bounds(&picture, page);
+    let (rgba, stride) = pixels(texture);
+    for (x, y, colour) in edge_markers(size.0, size.1) {
+        let x = (bounds.x() + (x + 10) as f32 * scale) as usize;
+        let y = (bounds.y() + (y + 10) as f32 * scale) as usize;
+        let start = y * stride + x * 4;
+        let actual = &rgba[start..start + 3];
+        let expected = colour.to_be_bytes();
+        assert!(
+            actual
+                .iter()
+                .zip(&expected)
+                .all(|(&a, &b)| a.abs_diff(b) <= 4),
+            "{}: edge marker missing at ({x}, {y}); pixel {actual:?}, expected {expected:?}",
+            game.name,
+        );
+    }
+}
+
+/// 悬浮效果只能改变实际图像；比较整张卡片，连同留白和文字一起检查。
+/// Hover may only change actual image pixels; compare the card, including padding and text.
+fn assert_image_only_hover(page: &gtk::Widget, root: &gtk::Widget, game: &Game) {
+    let card = card_for(page, game);
+    let (width, height) = (1160, 680);
+    let before = snapshot(page, width, height);
+    let (mut image, _) = image_bounds(&cover_picture(card.upcast_ref()), page);
+    // 允许边缘有一像素舍入差；其它位置（包括留白）必须完全一样。
+    // Allow one pixel of rounding at the edges; padding must match exactly.
+    image.inset(-1.0, -1.0);
+    let bounds = card.compute_bounds(page).expect("card bounds on the page");
+    card.set_state_flags(gtk::StateFlags::PRELIGHT, false);
+    wait_for_frame(root);
+    let after = snapshot(page, width, height);
+    save_snapshot(&after, "library-hover");
+    card.unset_state_flags(gtk::StateFlags::PRELIGHT);
+
+    let (old, old_stride) = pixels(&before);
+    let (new, new_stride) = pixels(&after);
+    let mut changed = 0;
+    let left = bounds.x().max(0.0) as usize;
+    let top = bounds.y().max(0.0) as usize;
+    let right = (bounds.x() + bounds.width()).ceil().min(width as f32) as usize;
+    let bottom = (bounds.y() + bounds.height()).ceil().min(height as f32) as usize;
+    for y in top..bottom {
+        for x in left..right {
+            let old_start = y * old_stride + x * 4;
+            let new_start = y * new_stride + x * 4;
+            if old[old_start..old_start + 4] != new[new_start..new_start + 4] {
+                assert!(
+                    image.contains_point(&graphene::Point::new(x as f32, y as f32)),
+                    "hover changed pixels outside the image at ({x}, {y})"
+                );
+                changed += 1;
+            }
+        }
+    }
+    assert!(changed > 100, "hover did not visibly change the cover");
 }
 
 /// 对话框里的内容控件。The content widget of a dialog.
@@ -262,6 +402,9 @@ fn pages_and_dialogs_draw_offscreen() {
                 _ => (64, 96),
             };
             let cover = scratch.cover(&format!("cover-{index}"), size, (30 + index * 22) as u8);
+            if index < 4 {
+                mark_cover(&cover, size);
+            }
             add_game(&scratch, name, Some(&cover))
         })
         .collect();
@@ -271,6 +414,7 @@ fn pages_and_dialogs_draw_offscreen() {
         // The display and the scratch directory live until the end of
         // the test; the former owns the Broadway daemon.
         let _headless = headless;
+        install_test_css();
         let window = AppWindow::new(app);
         // 无浏览器时 Broadway 的默认表面较小；保留侧栏和网格所需的空间。
         // Broadway defaults to a smaller surface without a browser; reserve
@@ -307,11 +451,19 @@ fn pages_and_dialogs_draw_offscreen() {
             pictures.iter().filter(|p| p.paintable().is_some()).count() == games.len() - 1
         });
         wait_for_frame(&root);
-        shot(&library, "library", 1200, Some(680));
+        let wide = shot(&library, "library", 1200, Some(680));
         content_takes_the_height(&library, "GtkScrolledWindow", 680);
         let wide_cover = assert_grid_cover_heights(&library, &games);
-        shot(&library, "library-narrow", 1160, Some(680));
+        let marked = [(0, (320, 120)), (1, (120, 480)), (3, (64, 96))];
+        for (index, size) in marked {
+            assert_uncropped(&library, &wide, &games[index], size);
+        }
+        let narrow = shot(&library, "library-narrow", 1160, Some(680));
         assert_ne!(assert_grid_cover_heights(&library, &games), wide_cover);
+        for (index, size) in marked {
+            assert_uncropped(&library, &narrow, &games[index], size);
+        }
+        assert_image_only_hover(&library, &root, &games[0]);
 
         // ---- 多选模式 --------------------------------------------------------
         // Selection mode.

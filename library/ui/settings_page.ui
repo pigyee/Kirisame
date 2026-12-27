@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!--
-  设置页：外观、元数据来源（VNDB / TouchGal）、WebDAV 云存档、游戏默认参数、存储。
-  Settings page: appearance, metadata source (VNDB / TouchGal), WebDAV cloud
+  设置页：外观、VNDB 元数据、WebDAV 云存档、游戏默认参数、存储。
+  Settings page: appearance, VNDB metadata, WebDAV cloud
   saves, game defaults, storage.
 
   结构（最外层的 GtkBox 只是外壳，gtk-rs 不支持直接继承 AdwToolbarView）：
@@ -59,12 +59,9 @@
                   </object>
                 </child>
 
-                <!-- ======================= 元数据来源 / metadata ======================= -->
+                <!-- ======================= VNDB 元数据 / VNDB metadata ======================= -->
                 <child>
                   <object class="AdwPreferencesGroup" id="vndb_group">
-                    <child>
-                      <object class="AdwComboRow" id="source_row"/>
-                    </child>
                     <child>
                       <object class="AdwEntryRow" id="token_row"/>
                     </child>

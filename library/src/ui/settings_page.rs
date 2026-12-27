@@ -1,17 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-//! 设置页：外观、元数据来源（VNDB / TouchGal）、WebDAV 云存档、游戏默认参数、存储。
+//! 设置页：外观、VNDB 元数据、WebDAV 云存档、游戏默认参数、存储。
 //!
 //! 模板在 `ui/settings_page.ui`，五组 `AdwPreferencesGroup`。每一行改了就立刻存进数据库
 //! （`settings` 表），没有"保存"按钮；把数据库里的值填回控件的期间（`filling` 为真）
 //! 控件的信号不再写回数据库。
 //!
-//! 换元数据来源或标题语言之后会问一句要不要按新设置重新拉一遍所有游戏的数据；测试
-//! WebDAV 连接、清除封面缓存也是这里发起，但都在主窗口里做
-//! （`AppWindow::refresh_all_metadata` 等），页面只管发出请求。
+//! 换标题语言后会询问是否刷新已匹配的 VNDB 数据；测试 WebDAV 连接、清除封面缓存也由
+//! 页面发起，由主窗口执行。
 //!
 //! 需要翻译的文字（各行的标题、下拉框的选项）都在 `constructed()` 里设置。
 //!
-//! Settings page: appearance, metadata source (VNDB / TouchGal), WebDAV cloud
+//! Settings page: appearance, VNDB metadata, WebDAV cloud
 //! saves, game defaults, storage.
 //!
 //! The template is `ui/settings_page.ui`, five `AdwPreferencesGroup`s. Every
@@ -20,12 +19,9 @@
 //! are filled back into the widgets (`filling` is set), their signals are not
 //! written back.
 //!
-//! After the metadata source or the title language changes, the user is
-//! asked whether to re-fetch the data of every game with the new setting.
-//! Testing the WebDAV connection and clearing the cover cache also start
-//! here, but happen in the main window
-//! (`AppWindow::refresh_all_metadata` and others); the page only issues
-//! the requests.
+//! After the title language changes, the user is asked whether to refresh
+//! matched VNDB metadata. Testing WebDAV and clearing the cover cache also
+//! start here, but run in the main window.
 //!
 //! Every translated string (row titles, drop-down options) is set in
 //! `constructed()`.
@@ -45,10 +41,6 @@ use crate::ui::common::{ancestor_window, confirm, format_size, send_weak, string
 /// the same order.
 const THEME_OPTIONS: [&str; 3] = ["theme_system", "theme_light", "theme_dark"];
 const THEME_VALUES: [&str; 3] = ["system", "light", "dark"];
-
-/// 元数据来源下拉框的选项和值。Options and values of the source drop-down.
-const SOURCE_OPTIONS: [&str; 2] = ["meta_source_vndb", "meta_source_touchgal"];
-const SOURCE_VALUES: [&str; 2] = ["vndb", "touchgal"];
 
 /// 标题语言下拉框存进设置里的值：`auto` 跟随系统，空串是原文标题，其余是语言代码。
 ///
@@ -117,8 +109,6 @@ fn save_bool(key: &str, value: bool) {
 struct Values {
     /// 主题：`system` / `light` / `dark`。
     theme: String,
-    /// 元数据来源：`vndb` / `touchgal`。
-    source: String,
     /// VNDB 的 API token。The VNDB API token.
     token: String,
     /// 标题语言，取值见 [`LANGUAGE_VALUES`]。
@@ -147,7 +137,6 @@ impl Values {
         let (width, height) = settings::default_window_size(db);
         Self {
             theme: settings::get(db, keys::THEME, "system"),
-            source: settings::get(db, keys::META_SOURCE, "vndb"),
             token: settings::get(db, keys::VNDB_TOKEN, ""),
             language: settings::get(db, keys::VNDB_LANG, "auto"),
             hide_nsfw: settings::get_bool(db, keys::VNDB_NSFW_HIDE, false),
@@ -189,8 +178,6 @@ mod imp {
         pub theme_row: TemplateChild<adw::ComboRow>,
         #[template_child]
         pub vndb_group: TemplateChild<adw::PreferencesGroup>,
-        #[template_child]
-        pub source_row: TemplateChild<adw::ComboRow>,
         #[template_child]
         pub token_row: TemplateChild<adw::EntryRow>,
         #[template_child]
@@ -265,9 +252,6 @@ mod imp {
             self.theme_row.set_title(&tr("theme"));
             self.theme_row.set_model(Some(&string_list(&THEME_OPTIONS)));
             self.vndb_group.set_title(&tr("settings_vndb"));
-            self.source_row.set_title(&tr("meta_source"));
-            self.source_row
-                .set_model(Some(&string_list(&SOURCE_OPTIONS)));
             self.token_row.set_title(&tr("vndb_token"));
             self.lang_row.set_title(&tr("vndb_lang"));
             self.lang_row.set_model(Some(&language_options()));
@@ -303,46 +287,6 @@ mod imp {
                     if let Some(db) = crate::db::lock_shared() {
                         let _ = settings::set(&db, keys::THEME, theme);
                         settings::apply_theme(&db);
-                    }
-                }
-            ));
-
-            // 元数据来源：存下来，再问要不要按新来源重拉所有游戏的数据。
-            // Metadata source: stored, then ask whether to re-fetch the data
-            // of every game from the new source.
-            self.source_row.connect_selected_notify(glib::clone!(
-                #[weak_allow_none]
-                obj,
-                move |row| {
-                    let Some(obj) = obj else {
-                        return;
-                    };
-                    if obj.imp().filling.get() {
-                        return;
-                    }
-                    save(
-                        keys::META_SOURCE,
-                        combo_value(&SOURCE_VALUES, row.selected()),
-                    );
-                    if ancestor_window(&obj).is_some() {
-                        confirm(
-                            obj.upcast_ref(),
-                            &tr("meta_refresh_title"),
-                            &tr("meta_refresh_body"),
-                            &tr("refresh"),
-                            glib::clone!(
-                                #[weak_allow_none]
-                                obj,
-                                move || {
-                                    let Some(obj) = obj else {
-                                        return;
-                                    };
-                                    if let Some(window) = ancestor_window(&obj) {
-                                        window.refresh_all_metadata();
-                                    }
-                                }
-                            ),
-                        );
                     }
                 }
             ));
@@ -592,8 +536,6 @@ impl SettingsPage {
         imp.filling.set(true);
         imp.theme_row
             .set_selected(combo_index(&THEME_VALUES, &values.theme));
-        imp.source_row
-            .set_selected(combo_index(&SOURCE_VALUES, &values.source));
         imp.token_row.set_text(&values.token);
         imp.lang_row
             .set_selected(combo_index(&LANGUAGE_VALUES, &values.language));
@@ -639,7 +581,7 @@ mod tests {
     fn drop_down_values_and_indexes_match() {
         // 每个值都能找回自己的序号，再从序号找回原值。
         // Every value finds its index, and the index gives the value back.
-        for values in [&THEME_VALUES[..], &SOURCE_VALUES[..], &LANGUAGE_VALUES[..]] {
+        for values in [&THEME_VALUES[..], &LANGUAGE_VALUES[..]] {
             for (index, value) in values.iter().enumerate() {
                 assert_eq!(combo_index(values, value), index as u32, "{value:?}");
                 assert_eq!(combo_value(values, index as u32), *value);
@@ -659,10 +601,7 @@ mod tests {
     fn values_are_read_with_the_documented_defaults() {
         let db = Database::open_in_memory().expect("an in-memory database");
         let values = Values::read(&db);
-        assert_eq!(
-            (values.theme.as_str(), values.source.as_str()),
-            ("system", "vndb")
-        );
+        assert_eq!(values.theme, "system");
         assert_eq!(
             (values.language.as_str(), values.hide_nsfw),
             ("auto", false)

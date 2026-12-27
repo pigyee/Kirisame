@@ -48,9 +48,6 @@ pub mod keys {
     /// 新游戏是否默认全屏启动，存 `"1"` / `"0"`。
     /// Whether new games launch fullscreen by default, stored as `"1"` / `"0"`.
     pub const DEFAULT_FULLSCREEN: &str = "default_fullscreen";
-    /// 元数据来源：`"vndb"` 或 `"touchgal"`。
-    /// Metadata source: `"vndb"` or `"touchgal"`.
-    pub const META_SOURCE: &str = "meta_source";
 }
 
 /// 远端目录的默认值。The default remote folder.

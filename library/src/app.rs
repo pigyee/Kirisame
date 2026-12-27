@@ -28,8 +28,9 @@ pub const APP_ID: &str = "io.github.pigyee.Kirisame";
 /// 它解析得过去。
 ///
 /// - `kr2-running-dot`：游戏卡片和详情页上"运行中"的小绿点；
-/// - `kr2-cover`：封面没有图片时的一块圆角底色；
-/// - `kr2-card`：游戏卡片的内边距、圆角，以及鼠标停上去时的底色。
+/// - `kr2-cover`：封面的圆角底色；
+/// - `kr2-card` 和 `kr2-card-cover`：游戏卡片的内边距与固定封面框；
+/// - `kr2-library-grid`：仅在主页替换主题的整格高亮。
 ///
 /// `@window_fg_color` 是 libadwaita 提供的命名颜色，浅色和深色主题下各自取值。
 ///
@@ -37,16 +38,23 @@ pub const APP_ID: &str = "io.github.pigyee.Kirisame";
 /// Public so that the window smoke test can check that it parses.
 /// - `kr2-running-dot`: the small green "running" dot on cards and the
 ///   detail page;
-/// - `kr2-cover`: the rounded placeholder of a cover without an image;
-/// - `kr2-card`: padding, corners and the hover background of a game card.
+/// - `kr2-cover`: the rounded cover background;
+/// - `kr2-card` and `kr2-card-cover`: card padding and its fixed cover frame;
+/// - `kr2-library-grid`: replaces the theme's whole-cell highlights only here.
 ///
 /// `@window_fg_color` is a named colour provided by libadwaita; it takes its
 /// own value under the light and the dark theme.
 pub const GLOBAL_CSS: &str = "
 .kr2-running-dot { color: #2ec27e; font-size: 9px; }
-.kr2-cover { background-color: alpha(@window_fg_color, 0.08); border-radius: 8px; }
-.kr2-card { padding: 6px; border-radius: 10px; transition: background-color 150ms; }
-.kr2-card:hover { background-color: alpha(@window_fg_color, 0.06); }
+.kr2-cover, .kr2-card-cover { background-color: alpha(@window_fg_color, 0.08); border-radius: 8px; }
+.kr2-card { padding: 6px; }
+.kr2-card-cover .kr2-cover { background-color: transparent; transition: opacity 150ms; }
+.kr2-library-grid > flowboxchild:hover,
+.kr2-library-grid > flowboxchild:active,
+.kr2-library-grid > flowboxchild:selected { background: none; box-shadow: none; }
+.kr2-library-grid > flowboxchild:hover .kr2-card-cover .kr2-cover,
+.kr2-library-grid > flowboxchild:active .kr2-card-cover .kr2-cover { opacity: 0.82; }
+.kr2-library-grid > flowboxchild:selected .kr2-card-cover { outline: 2px solid @accent_color; outline-offset: -2px; }
 ";
 
 /// 程序入口调用的函数，返回进程退出码。

@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-only
 //! 只在测试里用的工具：一个迷你 HTTP 服务器，按顺序回放预设的响应，并记下收到的
-//! 请求。`http.rs`、`vndb.rs`、`touchgal.rs`、`cover.rs` 的测试用它冒充远端服务器，
+//! 请求。`http.rs`、`vndb.rs`、`cover.rs` 的测试用它冒充远端服务器，
 //! 这样限速重试、换镜像之类的逻辑不用连真实服务器就能测。
 //!
 //! Helpers for tests only: a tiny HTTP server that replays canned responses in
 //! order and records the requests it received. The tests of `http.rs`,
-//! `vndb.rs`, `touchgal.rs` and `cover.rs` use it to impersonate the remote
+//! `vndb.rs` and `cover.rs` use it to impersonate the remote
 //! servers, so logic such as rate-limit retries or switching mirrors can be
 //! tested without touching the real ones.
 

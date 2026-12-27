@@ -5,8 +5,8 @@
 //! 在主线程创建）。每次加载带一个"代数"：连续设置两次路径时只有最后一次的结果会
 //! 显示，较早的结果晚到也盖不掉它。
 //!
-//! 卡片和详情页都从外层限制显示区域。卡片默认裁满，详情页等比显示完整的图；搜索结果
-//! 用 [`Cover::set_target_size`] 在加载时裁出缩略图。
+//! 卡片和详情页都从外层限制显示区域，等比显示完整的图。搜索结果用
+//! [`Cover::set_target_size`] 在加载时裁出缩略图。
 //!
 //! The cover widget: a proportionally displayed image, with a spinner in the
 //! middle while it loads.
@@ -17,9 +17,9 @@
 //! the result of the last load is shown; an earlier result arriving late
 //! cannot overwrite it.
 //!
-//! The card and the detail page bound their cover areas from outside. Cards
-//! crop to fill by default; the detail page fits the whole image. Search
-//! results crop thumbnails while loading with [`Cover::set_target_size`].
+//! Cards and the detail page bound their cover areas from outside and fit
+//! the whole image. Search results crop thumbnails while loading with
+//! [`Cover::set_target_size`].
 
 use std::cell::{Cell, RefCell};
 use std::path::PathBuf;

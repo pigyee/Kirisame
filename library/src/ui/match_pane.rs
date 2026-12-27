@@ -5,9 +5,8 @@
 //! 模板在 `ui/match_pane.ui`，结果的一行在代码里的 `result_row` 函数建：封面缩略图、标题、
 //! 副标题和一个"选定"按钮，点按钮或者点整行都算选定。
 //!
-//! 搜索在后台线程里做。来源取自设置（VNDB 或 TouchGal），客户端在借数据库的一小会儿
-//! 里建好，联网时不占着数据库。用户选定一条时调用面板登记的选择回调；写回数据库、关对话框
-//! 这些事由使用面板的一方负责。
+//! VNDB 搜索在后台线程里做。客户端在借数据库的一小会儿里建好，联网时不占着数据库。
+//! 用户选定一条时调用面板登记的选择回调；写回数据库、关对话框由使用方负责。
 //!
 //! A pane that searches metadata and lets the user pick one of the results: a
 //! search entry, one line of explanation and the list of results below. The
@@ -18,12 +17,10 @@
 //! a "Select" button. Pressing the button or the row itself both select the
 //! entry.
 //!
-//! The search runs on a background thread. The source comes from the
-//! settings (VNDB or TouchGal); its client is built while the database is
-//! borrowed for an instant and the database is not held during the network
-//! calls. When the user picks an entry the selection callback registered by
-//! the pane's owner is called; writing back to the database and closing the
-//! dialog are up to whoever uses the pane.
+//! VNDB searches run on a background thread. The client is built while the
+//! database is borrowed briefly, then released before making network calls.
+//! Picking an entry calls the registered callback; the pane's owner writes
+//! back to the database and closes the dialog.
 
 use adw::prelude::*;
 use glib::subclass::types::ObjectSubclassIsExt;
@@ -31,10 +28,11 @@ use gtk::glib;
 
 use crate::cover::CoverCache;
 use crate::i18n::tr;
-use crate::meta::{self, MetaEntry, Searcher};
+use crate::meta::MetaEntry;
 use crate::settings::{self, keys};
 use crate::ui::common::{ancestor_window, send_weak};
 use crate::ui::cover::Cover;
+use crate::vndb::VndbClient;
 
 /// 一次最多取回多少条结果。How many results one search fetches at most.
 const RESULT_LIMIT: usize = 12;
@@ -241,11 +239,11 @@ impl MatchPane {
         // calls.
         let prepared = crate::db::with_shared(|db| {
             (
-                Searcher::new(meta::current(db), db),
+                VndbClient::from_settings(db),
                 settings::get_bool(db, keys::VNDB_NSFW_HIDE, false),
             )
         });
-        let Some((searcher, hide_nsfw)) = prepared else {
+        let Some((client, hide_nsfw)) = prepared else {
             imp.search_button.set_sensitive(true);
             self.show_message(&tr("error"), true);
             return;
@@ -253,7 +251,7 @@ impl MatchPane {
 
         let this = send_weak(self);
         crate::http::run_async(
-            move || searcher.search(&query, RESULT_LIMIT),
+            move || client.search(&query, RESULT_LIMIT),
             move |result| {
                 // 回调跨线程，只有弱引用；回到界面线程后再升级。
                 // The callback crossed threads with a weak reference only;

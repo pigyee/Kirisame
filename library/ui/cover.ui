@@ -5,13 +5,12 @@
   Cover widget: a GtkOverlay (picture + spinner) inside a GtkBox; the box is
   only the outer shell, because gtk-rs does not allow subclassing GtkOverlay.
 
-  游戏卡片和详情页都在外层限制封面区域的尺寸：卡片裁满，详情页等比显示完整原图。
+  游戏卡片和详情页都在外层限制封面区域的尺寸，并等比显示完整原图。
   搜索结果用较小的尺寸请求和裁剪后的缩略图。没有图片时显示带圆角的底色。
 
-  Game cards and detail pages bound the cover area from outside: cards fill
-  it with a crop, detail pages fit the full image. Search results use a
-  smaller size request and a cropped thumbnail. A rounded background is
-  shown without an image.
+  Game cards and detail pages bound the cover area from outside and fit the
+  full image. Search results use a smaller size request and a cropped
+  thumbnail. A rounded background is shown without an image.
 
   修改模板后要同步修改 src/ui/cover.rs 里带 #[template_child] 的字段（按 id 对应）。
   After changing this file, update the #[template_child] fields in

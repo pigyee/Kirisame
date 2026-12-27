@@ -57,7 +57,7 @@ use gtk::glib;
 use crate::cover::CoverCache;
 use crate::i18n::{tr, trf};
 use crate::launcher;
-use crate::meta::{self, MetaEntry, Searcher, Source};
+use crate::meta::{self, MetaEntry};
 use crate::model::{Game, GameStatus, SortKey};
 use crate::playtime::{LaunchDefaults, LaunchError, PlaytimeTracker};
 use crate::scanner;
@@ -71,6 +71,7 @@ use crate::ui::library_page::LibraryPage;
 use crate::ui::match_pane::MatchPane;
 use crate::ui::settings_page::SettingsPage;
 use crate::ui::stats_page::StatsPage;
+use crate::vndb::VndbClient;
 
 /// 心跳间隔（秒）：每隔这么久把运行中游戏的时长写进数据库。
 /// Heartbeat interval in seconds: how often the length of running games is
@@ -168,20 +169,6 @@ enum AddError {
     AlreadyThere,
     /// 写数据库没成，带着原因。Writing the database failed, with the reason.
     Failed(String),
-}
-
-/// 拿游戏的名字当搜索词：VNDB 认库里现在的名称（多半是它的标题），TouchGal 认原来的
-/// 目录名；哪一个是空的就用另一个。
-///
-/// The game's name as a search term: VNDB knows the name the library has
-/// now (mostly its own title), TouchGal the original folder name; when one
-/// is empty the other is used.
-fn search_term(game: &Game, by_name: bool) -> String {
-    if by_name || game.original_name.is_empty() {
-        game.name.clone()
-    } else {
-        game.original_name.clone()
-    }
 }
 
 /// 现在的时刻，离 1970-01-01 的秒数；取不到时为 0。
@@ -695,93 +682,8 @@ impl AppWindow {
 
     // --------------------------------------------------------- metadata
 
-    /// 按设置里当前的元数据来源，重新取每一个游戏的元数据（名称、评分、标签、封面）。
-    /// 在后台一个接一个地做，每更新一个游戏库就刷新一次，全部做完弹一条提示。
-    ///
-    /// Re-fetches the metadata (name, rating, tags, cover) of every game from
-    /// the metadata source currently set. It runs in the background one game
-    /// after another; the library refreshes as each one is updated, and a
-    /// toast marks the end.
-    pub fn refresh_all_metadata(&self) {
-        if !self.begin_metadata_refresh() {
-            return;
-        }
-        let Some((source, hide_nsfw, games)) = crate::db::with_shared(|db| {
-            (
-                meta::current(db),
-                settings::get_bool(db, keys::VNDB_NSFW_HIDE, false),
-                db.list_games("", None, SortKey::Added).unwrap_or_default(),
-            )
-        }) else {
-            self.imp().refreshing.set(false);
-            return;
-        };
-        // 客户端在借数据库的时候建好（token、标题语言都在里面），之后联网时不再
-        // 占着数据库。
-        //
-        // The clients are built while the database is borrowed (token and
-        // title language are in there); the database is not held during the
-        // network calls.
-        let vndb = crate::db::with_shared(crate::vndb::VndbClient::from_settings);
-        let touchgal = crate::touchgal::TouchGalClient::new();
-        // TouchGal 认中文的目录名，VNDB 认库里现在的名称（多半是它的标题）。
-        // TouchGal knows Chinese folder names; VNDB knows the name the
-        // library has now (mostly its own title).
-        let search_by_name = source == Source::Vndb;
-
-        let window = send_weak(self);
-        let done_window = window.clone();
-        crate::http::run_async(
-            move || {
-                let mut updated = 0;
-                for game in games {
-                    let query = if search_by_name || game.original_name.is_empty() {
-                        game.name.clone()
-                    } else {
-                        game.original_name.clone()
-                    };
-                    let found = if search_by_name {
-                        vndb.as_ref().map_or_else(
-                            || Err(String::from("VNDB client is unavailable")),
-                            |client| client.search(&query, 1),
-                        )
-                    } else {
-                        touchgal.search(&query, 1)
-                    };
-                    let Some(mut entries) = found.ok() else {
-                        continue;
-                    };
-                    if entries
-                        .pop()
-                        .is_some_and(|entry| apply_metadata(game.id, &entry, hide_nsfw))
-                    {
-                        updated += 1;
-                        // 每更新一个就让网格跟上；这一步要回到界面线程。
-                        // The grid follows each update; this step has to
-                        // happen on the UI thread.
-                        let window = window.clone();
-                        crate::http::on_main(move || {
-                            if let Some(window) = window.upgrade() {
-                                window.refresh_library();
-                            }
-                        });
-                    }
-                }
-                updated
-            },
-            move |_updated| {
-                let Some(window) = done_window.upgrade() else {
-                    return;
-                };
-                window.end_metadata_refresh("meta_refresh_done");
-            },
-        );
-    }
-
-    /// 换了标题语言之后，按 VNDB 编号重新取每个已匹配游戏的 VNDB 数据。
-    ///
-    /// After the title language changed, re-fetches the VNDB data of every
-    /// matched game by its VNDB id.
+    /// 标题语言更改后，按编号刷新已匹配的 VNDB 条目。
+    /// After the title language changes, refresh matched VNDB entries by id.
     pub fn refresh_vndb_entries(&self) {
         if !self.begin_metadata_refresh() {
             return;
@@ -792,9 +694,7 @@ impl AppWindow {
                 db.list_games("", None, SortKey::Added)
                     .unwrap_or_default()
                     .into_iter()
-                    // TouchGal 的编号以 "tg:" 开头，VNDB 里没有对应的条目。
-                    // TouchGal ids start with "tg:" and have no VNDB entry.
-                    .filter(|game| game.vndb_id.starts_with('v') && game.vndb_id != "v")
+                    .filter(|game| meta::is_vndb_id(&game.vndb_id))
                     .map(|game| (game.id, game.vndb_id))
                     .collect::<Vec<_>>(),
             )
@@ -802,7 +702,7 @@ impl AppWindow {
             self.imp().refreshing.set(false);
             return;
         };
-        let client = crate::db::with_shared(crate::vndb::VndbClient::from_settings);
+        let client = crate::db::with_shared(VndbClient::from_settings);
         let window = send_weak(self);
         let done_window = window.clone();
         crate::http::run_async(
@@ -1069,11 +969,11 @@ impl AppWindow {
         self.auto_match(ids);
     }
 
-    /// 给 `ids` 这些游戏各找一条元数据：按当前的来源搜名字，用搜到的第一条。在后台
+    /// 给 `ids` 这些游戏各找一条元数据：在 VNDB 搜名字，用搜到的第一条。在后台
     /// 一个接一个地做，每更新一个游戏库就刷新一次，全部做完弹一条提示。
     ///
     /// Looks up one metadata entry for each of the `ids` games: searches by
-    /// name at the current source and takes the first hit. It runs in the
+    /// name on VNDB and takes the first hit. It runs in the
     /// background one game after another; the library refreshes as each one
     /// is updated, and a toast marks the end.
     fn auto_match(&self, ids: Vec<i64>) {
@@ -1084,14 +984,12 @@ impl AppWindow {
         // language are in there); the database is not held during the network
         // calls.
         let prepared = crate::db::with_shared(|db| {
-            let source = meta::current(db);
             (
-                Searcher::new(source, db),
+                VndbClient::from_settings(db),
                 settings::get_bool(db, keys::VNDB_NSFW_HIDE, false),
-                source == Source::Vndb,
             )
         });
-        let Some((searcher, hide_nsfw, search_by_name)) = prepared else {
+        let Some((client, hide_nsfw)) = prepared else {
             return;
         };
         let window = send_weak(self);
@@ -1105,12 +1003,12 @@ impl AppWindow {
                     // search for.
                     let query = crate::db::with_shared(|db| db.game_by_id(game_id).ok().flatten())
                         .flatten()
-                        .map(|game| search_term(&game, search_by_name))
+                        .map(|game| game.name)
                         .filter(|query| !query.trim().is_empty());
                     let Some(query) = query else {
                         continue;
                     };
-                    let Ok(mut entries) = searcher.search(&query, 1) else {
+                    let Ok(mut entries) = client.search(&query, 1) else {
                         continue;
                     };
                     if entries
@@ -1161,9 +1059,7 @@ impl AppWindow {
         else {
             return dialog;
         };
-        let by_name =
-            crate::db::with_shared(|db| meta::current(db) == Source::Vndb).unwrap_or(true);
-        pane.set_query(&search_term(&game, by_name));
+        pane.set_query(&game.name);
 
         let matched_window = self.clone();
         let matched_dialog = dialog.clone();

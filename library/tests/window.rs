@@ -88,8 +88,18 @@ fn window_and_pages_build_from_their_templates() {
 
     // 先放两张已经在库里的游戏，后面用来确认扫描会跳过它们。
     // Seed two games already in the library; the import scan must skip them.
-    let existing = add_game(&scratch, "Existing Game", None);
+    let mut existing = add_game(&scratch, "Existing Game", None);
     let other_existing = add_game(&scratch, "Other Existing Game", None);
+    // 模拟升级前选择了旧来源，并且这个游戏已用旧编号匹配过。
+    // Simulate an upgrade with the old source selected and a legacy match.
+    existing.vndb_id = "tg:legacy".into();
+    existing.original_name = "Old folder title".into();
+    {
+        let db = kirisame_library::db::lock_shared().expect("the scratch database");
+        db.set_setting("meta_source", "touchgal")
+            .expect("seed the old setting");
+        db.update_game(&existing).expect("seed the old match");
+    }
 
     run_ui_test("io.github.pigyee.Kirisame.WindowTest", move |app| {
         // Broadway 守护进程和临时目录要活到整个界面流程结束。
@@ -108,6 +118,21 @@ fn window_and_pages_build_from_their_templates() {
             window.switch_page(page);
         }
         pump(100);
+        let settings = find(&root, "Kr2SettingsPage").expect("the settings page");
+        assert_eq!(
+            find_all(&settings, "AdwComboRow").len(),
+            2,
+            "only theme and language are selectable"
+        );
+        assert_eq!(game(existing.id).as_ref(), Some(&existing));
+        let old_source = kirisame_library::db::lock_shared()
+            .expect("the scratch database")
+            .setting("meta_source", "")
+            .expect("read the old setting");
+        assert_eq!(
+            old_source, "touchgal",
+            "the upgrade does not rewrite old settings"
+        );
 
         // ---- 添加游戏：路径启用"直接添加"，响应后应写进数据库。 -----------
         // Add Game: choosing a path enables Add without matching, and the
@@ -196,6 +221,13 @@ fn window_and_pages_build_from_their_templates() {
         // ---- 匹配元数据：选结果会走 apply_matched，更新原来的游戏。 --------
         // Match metadata: selecting a result goes through apply_matched and
         // updates an existing game.
+        window.open_detail(&existing);
+        let detail = find(&root, "Kr2DetailPage").expect("the detail page");
+        let link = find(&detail, "GtkLinkButton")
+            .and_then(|widget| widget.downcast::<gtk::LinkButton>().ok())
+            .expect("the metadata site link");
+        assert!(!link.get_visible(), "legacy ids have no site link");
+        assert_eq!(game(existing.id).as_ref(), Some(&existing));
         let match_entry = test_entry("v411", "Matched Existing Game");
         let dialog = window.show_match_dialog(existing.id);
         wait_dialog(&dialog);
@@ -204,6 +236,11 @@ fn window_and_pages_build_from_their_templates() {
             .expect("the Match pane")
             .downcast()
             .expect("the Match pane type");
+        assert_eq!(
+            pane.query(),
+            existing.name,
+            "the old setting no longer selects a search source"
+        );
         // show_match_dialog 已经启动了被挡住的网络搜索；让这个很快返回的失败先落地，再
         // 换成测试结果。
         // show_match_dialog starts a blocked network search; let its quick
@@ -221,6 +258,16 @@ fn window_and_pages_build_from_their_templates() {
             Duration::from_secs(10),
             || game(existing.id).is_some_and(|game| game.vndb_id == match_entry.id),
         );
+
+        assert!(
+            link.get_visible(),
+            "a VNDB match makes the site link visible"
+        );
+        assert_eq!(link.uri(), "https://vndb.org/v411");
+        let nav = find(&root, "AdwNavigationView")
+            .and_then(|widget| widget.downcast::<adw::NavigationView>().ok())
+            .expect("the main navigation view");
+        assert!(nav.pop(), "go back to the library");
 
         // ---- 多选：通过页面 action 全选，再确认移出游戏库。 ------------------
         // Selection: invoke the page action to select all, then confirm

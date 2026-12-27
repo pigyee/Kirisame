@@ -784,7 +784,7 @@ pub fn save_snapshot(texture: &gdk::Texture, name: &str) {
 ///
 /// Reads the pixels of an image, four bytes each (red, green, blue, alpha),
 /// and returns (bytes, bytes per row).
-fn pixels(texture: &gdk::Texture) -> (glib::Bytes, usize) {
+pub fn pixels(texture: &gdk::Texture) -> (glib::Bytes, usize) {
     let mut downloader = gdk::TextureDownloader::new(texture);
     downloader.set_format(gdk::MemoryFormat::R8g8b8a8);
     downloader.download_bytes()

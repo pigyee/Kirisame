@@ -121,10 +121,11 @@ mod imp {
             self.parent_constructed();
             let obj = self.obj();
 
-            // 外层叠层决定尺寸，图片不再使用默认的 160×240 最小请求。
-            // The outer overlay sets the size, not the default 160×240
-            // minimum request of the picture.
+            // 外层封面框固定尺寸；完整原图在框内等比缩小，小图不放大。
+            // The outer frame sets the size; fit the whole image inside it
+            // without upscaling small covers.
             self.cover.set_request_size(1, 1);
+            self.cover.set_content_fit(gtk::ContentFit::ScaleDown);
 
             // 需要翻译的文字在这里设置，模板文件本身不含译文。
             // Translated text is set here; the template holds none.
@@ -241,7 +242,7 @@ impl GameCard {
             return;
         }
         imp.cover_loading.set(false);
-        let source = cover_source(game);
+        let source = cover_source(game, covers);
         if let CoverSource::File(path) = &source {
             imp.cover.set_path(Some(path));
             return;

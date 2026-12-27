@@ -25,6 +25,7 @@ use adw::prelude::*;
 use gdk_pixbuf::{Colorspace, InterpType, Pixbuf};
 use gtk::{gdk, glib};
 
+use crate::cover::CoverCache;
 use crate::http::run_async;
 use crate::i18n::{tr, trf};
 use crate::model::Game;
@@ -485,13 +486,21 @@ pub(crate) enum CoverSource {
     Download(String),
 }
 
-/// 看游戏的封面从哪里来：先找本地缓存文件，找不到再看有没有下载地址。
+/// 优先使用本地封面；旧 TouchGal 条目只使用本地缓存，不再回源下载。
 ///
-/// Decides where the cover of a game comes from: the cached file first, and
-/// the download URL if the file is missing.
-pub(crate) fn cover_source(game: &Game) -> CoverSource {
+/// Prefers the local cover; legacy TouchGal entries use the cache only and
+/// never download their old covers again.
+pub(crate) fn cover_source(game: &Game, covers: &CoverCache) -> CoverSource {
     if !game.cover_path.is_empty() && Path::new(&game.cover_path).is_file() {
         return CoverSource::File(game.cover_path.clone());
+    }
+    if game.vndb_id.starts_with("tg:") {
+        return covers
+            .path_for(&game.cover_url)
+            .filter(|path| path.is_file())
+            .map_or(CoverSource::None, |path| {
+                CoverSource::File(path.to_string_lossy().into_owned())
+            });
     }
     if game.cover_url.is_empty() {
         CoverSource::None
@@ -716,23 +725,53 @@ mod tests {
     #[test]
     fn covers_come_from_the_cached_file_then_the_download_address() {
         let root = crate::testsupport::ScratchDir::new("cover-source");
+        let covers = CoverCache::in_dir(root.join("cache"));
         let cached = root.join("cover.jpg");
         std::fs::write(&cached, b"not really a jpeg").expect("write a placeholder cover");
         let cached = cached.to_string_lossy().into_owned();
         let missing = root.join("gone.jpg").to_string_lossy().into_owned();
 
         let mut game = Game::default();
-        assert_eq!(cover_source(&game), CoverSource::None);
+        assert_eq!(cover_source(&game, &covers), CoverSource::None);
         game.cover_path = missing.clone();
-        assert_eq!(cover_source(&game), CoverSource::None);
+        assert_eq!(cover_source(&game, &covers), CoverSource::None);
         game.cover_url = "https://example.invalid/cover.jpg".to_owned();
         assert_eq!(
-            cover_source(&game),
+            cover_source(&game, &covers),
             CoverSource::Download("https://example.invalid/cover.jpg".to_owned())
         );
         // 文件在就以文件为准，不看地址。An existing file wins over the URL.
         game.cover_path = cached.clone();
-        assert_eq!(cover_source(&game), CoverSource::File(cached));
+        assert_eq!(cover_source(&game, &covers), CoverSource::File(cached));
+    }
+
+    #[test]
+    fn legacy_covers_are_only_read_from_local_files() {
+        let root = crate::testsupport::ScratchDir::new("legacy-cover");
+        let covers = CoverCache::in_dir(root.join("cache"));
+        covers.init().expect("create the cover cache");
+        let mut game = Game {
+            vndb_id: "tg:legacy".into(),
+            cover_url: "https://example.invalid/legacy-cover.jpg".into(),
+            cover_path: root.join("missing.jpg").to_string_lossy().into_owned(),
+            ..Default::default()
+        };
+        // 缓存未命中应为空，而不是尝试联网。
+        // A cache miss leaves an empty cover rather than starting a download.
+        assert_eq!(cover_source(&game, &covers), CoverSource::None);
+        let hashed = covers.path_for(&game.cover_url).expect("legacy cache path");
+        std::fs::write(&hashed, b"cached cover").expect("write the cached cover");
+        assert_eq!(
+            cover_source(&game, &covers),
+            CoverSource::File(hashed.to_string_lossy().into_owned())
+        );
+        let recorded = root.join("recorded.jpg");
+        std::fs::write(&recorded, b"recorded cover").expect("write the recorded cover");
+        game.cover_path = recorded.to_string_lossy().into_owned();
+        assert_eq!(
+            cover_source(&game, &covers),
+            CoverSource::File(game.cover_path)
+        );
     }
 
     #[test]

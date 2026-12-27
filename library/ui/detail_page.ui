@@ -45,9 +45,8 @@
           <object class="AdwHeaderBar" id="header">
             <property name="show-back-button">True</property>
             <child type="start">
-              <!-- 游戏在元数据站点（VNDB / TouchGal）上的页面；没有编号时不显示。
-                   The page of the game on the metadata site (VNDB / TouchGal);
-                   hidden when the game has no id. -->
+              <!-- 游戏在 VNDB 上的页面；没有有效编号时隐藏。
+                   The game's VNDB page; hidden without a valid id. -->
               <object class="GtkLinkButton" id="site_link">
                 <property name="visible">False</property>
                 <property name="has-frame">False</property>
