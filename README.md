@@ -41,7 +41,7 @@ Kirisame 内置 [Kirikinux2](https://github.com/Comet387/Kirikinux2) [Onscripter
 ## 文档
 
 - [构建与打包](docs/building.md)
-- [Linux 移植说明](docs/linux-port.md)：架构、启动流程、桌面界面、崩溃报告和环境变量
+- [krkrLinux 移植说明](docs/linux-port.md)：架构、启动流程、桌面界面、崩溃报告和环境变量
 - [插件](docs/plugins.md)：内置插件和脚本调试工具
 - [XP3 提取工具](tools/README.md)
 
