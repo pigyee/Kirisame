@@ -1,18 +1,14 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 # 用 cargo 构建 Rust 版的游戏库前端 kirisame-library。
 #
-# 默认构建的仍是 cpp/ 里的 C++ 版（见根 CMakeLists.txt 的 KR2_LIBRARY_IMPL）。
-# 加上 -DKR2_LIBRARY_IMPL=rust 后由本文件顶替它，产物放在与 C++ 版相同的位置
-# （<构建目录>/bin/kirisame-library），安装规则也相同，所以打包脚本不需要知道
-# 用的是哪个实现。
+# 默认构建 Rust 版；需要 C++ 回退时显式传入 -DKR2_LIBRARY_IMPL=cpp。
+# 两版的产物都在 <构建目录>/bin/kirisame-library，安装布局相同，打包脚本无需区分。
 #
 # Builds the Rust implementation of the kirisame-library front end with cargo.
 #
-# The C++ implementation in cpp/ is still the default (see KR2_LIBRARY_IMPL in
-# the root CMakeLists.txt). With -DKR2_LIBRARY_IMPL=rust this file takes its
-# place and puts the binary where the C++ one would go
-# (<build dir>/bin/kirisame-library) with the same install rules, so the
-# packaging scripts do not need to know which implementation was built.
+# Rust is the default; pass -DKR2_LIBRARY_IMPL=cpp to use the C++ fallback.
+# Both install the same files and place the binary at
+# <build dir>/bin/kirisame-library, so packaging scripts need not distinguish them.
 
 find_program(KR2_CARGO cargo)
 if(NOT KR2_CARGO)

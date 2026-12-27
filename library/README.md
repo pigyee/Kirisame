@@ -1,22 +1,17 @@
 # library/ — kirisame-library（Rust 实现 / Rust implementation）
 
-Kirisame 的 GTK4 游戏库前端。这个目录里有两套功能对等的实现，由根目录 CMake 的选项
+Kirisame 的 GTK4 游戏库前端。默认构建 Rust 版，C++ 实现保留作回退。用根目录 CMake 的
 `KR2_LIBRARY_IMPL` 选择，产物都叫 `kirisame-library`：
 
 | 取值 | 实现 | 位置 |
 | --- | --- | --- |
-| `cpp`（默认） | C++17 | `cpp/` |
-| `rust` | Rust + gtk4-rs + libadwaita-rs | `src/`、`ui/` |
+| `rust`（默认） | Rust + gtk4-rs + libadwaita-rs | `src/`、`ui/` |
+| `cpp`（回退） | C++17 | `cpp/` |
 | `off` | 不构建前端 | — |
 
-The GTK4 game library front end of Kirisame. This directory holds two
-feature-compatible implementations, selected by the root CMake option
-`KR2_LIBRARY_IMPL`; both produce a binary named `kirisame-library`: `cpp`
-(the default) in `cpp/`, and `rust` in `src/` and `ui/`.
-
-> Rust 版还在移植中，功能尚未追平 C++ 版，所以默认值仍然是 `cpp`。
-> The Rust implementation is still being ported and does not have feature
-> parity yet, which is why the default stays `cpp`.
+The GTK4 game library front end of Kirisame. The root CMake option
+`KR2_LIBRARY_IMPL` selects the Rust default in `src/` and `ui/` or the C++
+fallback in `cpp/`; both produce a binary named `kirisame-library`.
 
 ## 目录布局 / Layout
 
@@ -50,13 +45,18 @@ feature-compatible implementations, selected by the root CMake option
 Through the project's build script (recommended; builds together with the engine):
 
 ```sh
-./scripts/linux/build.sh -DKR2_LIBRARY_IMPL=rust -DCMAKE_BUILD_TYPE=Release
+./scripts/linux/build.sh -DCMAKE_BUILD_TYPE=Release
 cmake --build build/linux --target kirisame-library-check   # fmt + clippy + test
 ```
 
-只构建前端、不需要引擎时加 `-DKR2_LIBRARY_ONLY=ON`（不需要先运行 `fetch-thirdparty.sh`）。
-Add `-DKR2_LIBRARY_ONLY=ON` to build only the front end; the engine is skipped
-and `fetch-thirdparty.sh` is not needed.
+只构建前端时直接用根目录 CMake 配置 `-DKR2_LIBRARY_ONLY=ON`，不需要先运行
+`fetch-thirdparty.sh`。已有的构建目录会记住之前选择的实现；要切换，建议新建构建目录，
+或在配置时显式传入 `-DKR2_LIBRARY_IMPL=rust` 或 `-DKR2_LIBRARY_IMPL=cpp`。
+
+Configure the root CMake project directly with `-DKR2_LIBRARY_ONLY=ON` to
+build just the frontend without fetching engine dependencies. An existing
+build directory remembers its selection; use a fresh one or reconfigure
+with `-DKR2_LIBRARY_IMPL=rust` or `-DKR2_LIBRARY_IMPL=cpp` to switch.
 
 直接用 cargo（产物在 `library/target/` 下，这个目录不入库）：
 
@@ -86,11 +86,12 @@ KR2_SNAPSHOT_DIR=$PWD/build/kr2-snapshots cargo test --locked --manifest-path li
 
 The offscreen snapshot test (`tests/snapshots.rs`) renders the library, selection mode, stats, settings, detail page and M4 dialogs. Images are not pixel-compared; set `KR2_SNAPSHOT_DIR` to save PNGs for visual inspection. The helper uses `gtk4-broadwayd` rather than the GTK3 `broadwayd`.
 
-代码使用 2024 edition，至少需要 Rust 1.85（实际验证过的版本是 1.100.1）；系统要有
-GTK 4.12 与 libadwaita 1.5 的开发文件。
-The code uses the 2024 edition and needs at least Rust 1.85 (the version it
-has been verified with is 1.100.1); the development files of GTK 4.12 and
-libadwaita 1.5 must be installed.
+代码使用 2024 edition。请使用当前 stable Rust 和 Cargo；锁定的依赖要求比
+2024 edition 的最低版本更新的工具链。系统要有 GTK 4.12 与 libadwaita 1.5 的开发文件。
+
+The code uses the 2024 edition. Use current stable Rust and Cargo; the
+locked dependencies need a newer toolchain than the edition minimum.
+Install the GTK 4.12 and libadwaita 1.5 development files.
 
 ## 维护约定 / Conventions
 

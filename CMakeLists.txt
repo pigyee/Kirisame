@@ -65,11 +65,11 @@ endif()
 # which also makes the library app buildable without fetch-thirdparty.sh.
 #
 # KR2_LIBRARY_IMPL picks the implementation of the front end:
-#   cpp   library/cpp, the C++ implementation (default)
-#   rust  library/, the Rust implementation built with cargo
+#   rust  library/, the Rust implementation built with cargo (default)
+#   cpp   library/cpp, the C++ fallback
 #   off   no front end at all
 option(KR2_LIBRARY_ONLY "Configure only the GTK4 library app (no engine)" OFF)
-set(KR2_LIBRARY_IMPL "cpp" CACHE STRING "Game library front end implementation: cpp, rust or off")
+set(KR2_LIBRARY_IMPL "rust" CACHE STRING "Game library front end implementation: rust, cpp or off")
 set_property(CACHE KR2_LIBRARY_IMPL PROPERTY STRINGS cpp rust off)
 if(KR2_LIBRARY_IMPL STREQUAL "cpp")
   add_subdirectory(library/cpp)

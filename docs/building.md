@@ -8,7 +8,7 @@
 | --- | --- |
 | `engine/krkr/` | Kirikiroid2 引擎移植。`core/`、`plugins/` 是按各自 `Android.mk` 编译的引擎与插件源码，`platform/` 是 Linux 宿主层，`compat/` 是原源码引用但公开树中不存在的头文件，`tools/` 是字体资源检查和 `.csd` 转 `.csb` 的工具 |
 | `engine/ons/` | ONS 引擎（OnscripterYuri）的接入层，见其中的 `README.md`；上游源码在构建时拉取到 `third_party/onsyuri/` |
-| `library/` | GTK4 游戏库前端 `kirisame-library`：C++ 实现在 `library/cpp/`，Rust 实现在 `library/src/` 和 `library/ui/`，由 `KR2_LIBRARY_IMPL` 选择，目前默认 C++ |
+| `library/` | GTK4 游戏库前端 `kirisame-library`：C++ 实现在 `library/cpp/`，Rust 实现在 `library/src/` 和 `library/ui/`，由 `KR2_LIBRARY_IMPL` 选择，默认 Rust，可回退到 C++ |
 | `resources/` | 引擎界面资源（`resources/krkr/`）和图标 |
 | `packaging/` | AppImage、deb、pacman、rpm 打包脚本，桌面入口和 Flatpak 清单 |
 | `scripts/linux/` | 依赖安装、第三方源码拉取、构建和检查脚本 |
@@ -21,6 +21,7 @@
 
 - x86_64 Linux，推荐 Ubuntu 24.04 或更新的 Debian/Ubuntu 系发行版（游戏库前端 `kirisame-library` 需要 GTK 4.12 和 libadwaita 1.5，Ubuntu 22.04 的 GTK 4.6 / libadwaita 1.2 太旧）
 - CMake 3.13+、GCC（或 Clang）、Python 3、git、curl、tar、unzip、make、sha256sum
+- 默认的 Rust 前端需要当前 stable Rust 和 Cargo。Debian/Ubuntu 的系统依赖脚本不安装 Rust 工具链；请单独通过 [rustup](https://rustup.rs/) 或其他方式安装，并确保 `cargo`、`rustc` 在 `PATH` 上。显式选择 C++ 回退时不需要 Rust 工具链。
 
 Debian/Ubuntu 可以用脚本一次装好所有依赖。脚本会通过 `apt-get` 修改系统软件包，执行前请先确认：
 
@@ -60,13 +61,15 @@ Debian/Ubuntu 可以用脚本一次装好所有依赖。脚本会通过 `apt-get
 | `KR2_DEBUG_LINE_TABLES` | ON | 以 `-g1` 编译引擎代码，让崩溃报告能解析出函数名和行号 |
 | `KR2_WHOLE_ARCHIVE` | ON | 以 `--whole-archive` 链接引擎和插件，保留自注册的插件与解码器 |
 | `KR2_WRAP_MALLOC` | ON | 与 Android 版一样包装 `malloc` 等内存函数 |
-| `KR2_LIBRARY_IMPL` | cpp | 游戏库前端的实现：`cpp`（C++ 版）、`rust`（Rust 版，需要 cargo）或 `off`（不构建前端） |
+| `KR2_LIBRARY_IMPL` | rust | 游戏库前端的实现：`rust`（需要 Cargo）、`cpp`（C++ 回退）或 `off`（不构建前端） |
 | `KR2_PERMISSIVE` | ON | 放宽旧代码在新编译器上的部分诊断 |
 
-`-DKR2_LIBRARY_IMPL=rust` 时由 cargo 构建前端，产物同样在 `build/linux/bin/kirisame-library`。只构建 Rust 前端而不构建引擎时，可以单独配置一棵构建树：
+默认用 Cargo 构建 Rust 前端，产物仍在 `build/linux/bin/kirisame-library`，游戏库数据无需迁移。旧的 CMake 构建目录会保留原来的选项，建议改用新的 `BUILD_DIR`，或重新配置时传 `-DKR2_LIBRARY_IMPL=rust`。回退到 C++ 时传 `-DKR2_LIBRARY_IMPL=cpp`。
+
+只构建 Rust 前端而不构建引擎时，可以单独配置一棵构建树：
 
 ```sh
-cmake -S . -B build/library-only -G Ninja -DKR2_LIBRARY_ONLY=ON -DKR2_LIBRARY_IMPL=rust
+cmake -S . -B build/library-only -G Ninja -DKR2_LIBRARY_ONLY=ON
 cmake --build build/library-only --target kirisame-library
 KR2_REQUIRE_DISPLAY=1 cmake --build build/library-only --target kirisame-library-check
 ```
