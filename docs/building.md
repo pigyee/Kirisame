@@ -155,4 +155,12 @@ python3 scripts/linux/gui-smoke.py --engine build/linux/bin/kirisame \
 
 ## 持续集成
 
-`.github/workflows/build.yml` 在每次推送和拉取请求时运行两个任务：`tests` 执行组件和插件测试，`package` 完整构建引擎并打包。全部成功时只上传 `kirisame-appimage` 和 `kirisame-deb` 两个产物；任一任务失败、取消或超时时，会上传该任务的整个工作区（`*-workspace`）用于排查。
+`.github/workflows/build.yml` 在每次推送分支和拉取请求时运行组件测试、完整打包和 Rust 前端检查；它也声明了 `workflow_call`，供发版工作流复用。Rust job 在 Ubuntu 24.04 上安装 GTK4/libadwaita 和 `gtk4-broadwayd`，运行 `fmt`、`clippy`、单元/集成测试和公开/私有 rustdoc。UI 集成测试设 `KR2_REQUIRE_DISPLAY=1`，没有无头显示时直接失败，避免 CI 假通过。
+
+The Build workflow runs component tests, the full package build and Rust frontend checks on branch pushes and pull requests. It also exposes `workflow_call` for the release workflow. The Rust job uses Ubuntu 24.04 with GTK4/libadwaita and `gtk4-broadwayd`, then runs fmt, clippy, unit/integration tests and public/private rustdoc. UI integration tests set `KR2_REQUIRE_DISPLAY=1`, so a missing headless display fails rather than silently passing.
+
+### 草稿 Release / Draft releases
+
+`.github/workflows/release.yml` 只在 `v*` 标签上运行（也可以手工选择已有标签重试）。它先检查标签是否匹配 `CMakeLists.txt` 的项目版本，再调用整个 Build workflow；Build 通过后将 AppImage 和 `.deb` 放进 **Draft Release**。它不会自动 Publish：发布说明、预发行标记以及 pacman/Flatpak 等额外资产由维护者在 GitHub 网页中补齐后手动 Publish。带 `-rc1`、`-beta2` 等后缀的标签会自动标为 pre-release。若同标签已有 Draft，只替换构建资产；若已是公开 Release，流程拒绝覆盖。
+
+`.github/workflows/release.yml` runs only for `v*` tags (or a manual retry using an existing tag). It validates the tag against the project version in `CMakeLists.txt`, calls the complete Build workflow, and places the AppImage and `.deb` in a **Draft Release**. It never publishes automatically: maintainers add release notes, the pre-release choice and any pacman/Flatpak assets in the GitHub web UI before publishing. Tags with `-rc1` or `-beta2` are marked pre-releases. An existing draft gets fresh assets; an already published release is never overwritten.
