@@ -9,7 +9,7 @@
 # See docs/building.md.  (The Android project directory was removed when
 # Kirisame went Linux-only; the mapping above is kept for reference.)
 cmake_minimum_required(VERSION 3.13)
-project(kirisame VERSION 1.3.10 LANGUAGES C CXX)
+project(kirisame VERSION 1.3.11 LANGUAGES C CXX)
 
 if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
   message(FATAL_ERROR "This CMake project builds the Linux desktop host only.")
