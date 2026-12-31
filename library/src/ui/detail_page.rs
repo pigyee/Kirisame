@@ -565,7 +565,7 @@ impl DetailPage {
         // Save scope: the default scope is shown when none is set, so the
         // user does not face an empty box.
         let patterns = if game.save_patterns.is_empty() {
-            crate::sync::DEFAULT_PATTERNS.to_owned()
+            crate::sync::default_patterns(game)
         } else {
             game.save_patterns.clone()
         };
@@ -575,6 +575,15 @@ impl DetailPage {
         let engine = game
             .engine_kind()
             .unwrap_or_else(|| launcher::detect_engine(&game.path));
+        // ONS 脚本用 savedir 指定的存档目录没有固定名字，只能手工加进范围。
+        // A save folder named by an ONS script's savedir has no fixed name
+        // and has to be added to the scope by hand.
+        imp.scope_button
+            .set_tooltip_text(Some(&tr(if engine == GameEngine::Ons {
+                "save_patterns_ons_hint"
+            } else {
+                "save_patterns_hint"
+            })));
         imp.engine_value.set_label(&tr(match engine {
             GameEngine::Kiri => "engine_kiri",
             GameEngine::Ons => "engine_ons",

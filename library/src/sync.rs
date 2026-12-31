@@ -6,7 +6,9 @@
 //! 的布局留下的纯数字文件夹撞名。
 //!
 //! 吉里吉里的游戏把存档写在游戏目录里（见引擎的 `LinuxUtils.cpp`），所以压缩包解回来
-//! 的目标也是游戏目录。以 `.xp3` 文件形式加入的游戏以它所在的文件夹为准。
+//! 的目标也是游戏目录。以 `.xp3` 文件形式加入的游戏以它所在的文件夹为准。ONS 游戏的
+//! 存档同样在游戏目录里，只是文件名不同：引擎是 ONS 时，默认范围会加上 onsyuri 自己
+//! 写的那几个文件（见 [`ONS_PATTERNS`]）。
 //!
 //! 打包、解包都调用系统的 `tar`：文件清单从标准输入喂给它，子进程的工作目录是游戏
 //! 目录，压缩包里存的是相对路径，解包时原样长回目录树，修改时间也保留。
@@ -24,7 +26,10 @@
 //!
 //! KiriKiri games write their saves inside the game folder (see the engine's
 //! `LinuxUtils.cpp`), so the archive is unpacked back into that folder. For a
-//! game added as an `.xp3` file, the folder holding the file is used.
+//! game added as an `.xp3` file, the folder holding the file is used. ONS
+//! games keep their saves in the game folder too, under other names: for an
+//! ONS game the default scope gains the few files onsyuri writes itself (see
+//! [`ONS_PATTERNS`]).
 //!
 //! Packing and unpacking call the system `tar`: the file list is fed on
 //! standard input, the child runs with the game folder as its working
@@ -47,8 +52,8 @@ use glob::{MatchOptions, Pattern};
 
 use crate::db::Database;
 use crate::http::{on_main, run_async};
-use crate::model::{Game, SyncEntry};
-use crate::{paths, settings, webdav::WebDavClient};
+use crate::model::{Game, GameEngine, SyncEntry};
+use crate::{launcher, paths, settings, webdav::WebDavClient};
 
 /// 远端压缩包的文件名。Name of the archive on the remote side.
 pub const ARCHIVE_NAME: &str = "saves.tar";
@@ -61,6 +66,20 @@ pub const ARCHIVE_NAME: &str = "saves.tar";
 /// case-insensitively.
 pub const DEFAULT_PATTERNS: &str =
     "savedata*,save*,SaveData*,Save*,*.sav,*.rs2,Config*,kirisamePreference.xml";
+
+/// ONS 游戏在默认范围之外还要带上的顶层条目。onsyuri 把全局进度 `envdata` 和已读
+/// 标记 `kidoku.dat` 写在游戏目录里，`sav/` 是它尽力而为的存档槽位备份；槽位存档
+/// `save%d.dat` 和全局旗标 `gloval.sav` 已经被默认范围里的 `save*`、`*.sav` 覆盖。
+/// 脚本用 `savedir` 指定的目录没有通用名字，要在游戏详情页的范围里手工加上。
+///
+/// The extra top-level entries an ONS game gets on top of
+/// [`DEFAULT_PATTERNS`]. onsyuri writes the global progress `envdata` and
+/// the already-read flags `kidoku.dat` into the game folder and keeps a
+/// best-effort copy of the slots under `sav/`; the slots themselves
+/// (`save%d.dat`) and the global flags (`gloval.sav`) are already covered by
+/// `save*` and `*.sav`. A folder named by the script's `savedir` has no
+/// fixed name and has to be added by hand on the game's detail page.
+pub const ONS_PATTERNS: &str = "envdata,kidoku.dat,sav";
 
 /// 系统的打包程序。The system's archiver.
 const TAR_PROGRAM: &str = "tar";
@@ -812,19 +831,23 @@ const GLOB_OPTIONS: MatchOptions = MatchOptions {
 struct Scope(Vec<Pattern>);
 
 impl Scope {
-    /// 游戏自己设置的范围；没设置时用 [`DEFAULT_PATTERNS`]。写坏了的通配符被丢掉，
+    /// 游戏自己设置的范围；没设置时用 [`default_patterns`]。写坏了的通配符被丢掉，
     /// 它永远匹配不上（C++ 的 `fnmatch` 也是这样）。
     ///
-    /// The game's own scope, or [`DEFAULT_PATTERNS`] when it has none. A
+    /// The game's own scope, or [`default_patterns`] when it has none. A
     /// malformed glob is dropped and never matches, as with `fnmatch` in C++.
     fn of(game: &Game) -> Self {
-        let text = if game.save_patterns.is_empty() {
-            DEFAULT_PATTERNS
-        } else {
+        let custom = !game.save_patterns.is_empty();
+        let mut names = split_patterns(if custom {
             &game.save_patterns
-        };
+        } else {
+            DEFAULT_PATTERNS
+        });
+        if !custom && is_ons(game) {
+            names.extend(split_patterns(ONS_PATTERNS));
+        }
         Self(
-            split_patterns(text)
+            names
                 .iter()
                 .filter_map(|pattern| Pattern::new(pattern).ok())
                 .collect(),
@@ -840,6 +863,31 @@ impl Scope {
     fn collect(&self, game_dir: &Path, include_dirs: bool) -> Vec<String> {
         collect_paths(game_dir, &self.0, include_dirs)
     }
+}
+
+/// 游戏没自己设置范围时实际使用的通配符文字。界面也用它来展示默认值，所以 ONS
+/// 游戏看到的默认范围已经带着 [`ONS_PATTERNS`]。
+///
+/// The scope text actually used for a game without one of its own. The UI
+/// shows it as the default too, so an ONS game sees [`ONS_PATTERNS`] in it.
+pub fn default_patterns(game: &Game) -> String {
+    if is_ons(game) {
+        format!("{DEFAULT_PATTERNS},{ONS_PATTERNS}")
+    } else {
+        DEFAULT_PATTERNS.to_owned()
+    }
+}
+
+/// 是不是 ONS 游戏：以数据库里记着的引擎为准；旧条目没记（`-1`）时按路径判断，
+/// 和启动游戏时一样。
+///
+/// Whether the game runs on the ONS engine: the engine recorded in the
+/// database decides; entries too old to have one (`-1`) are told from their
+/// path, exactly as when they are launched.
+fn is_ons(game: &Game) -> bool {
+    game.engine_kind()
+        .unwrap_or_else(|| launcher::detect_engine(&game.path))
+        == GameEngine::Ons
 }
 
 /// 把范围的文字拆成一个个通配符：逗号或换行分隔，空格被忽略。
@@ -1244,7 +1292,15 @@ mod tests {
         ];
         #[cfg(unix)]
         files.insert(5, "link.sav");
+        // 默认的游戏没有引擎、路径也不是目录：按吉里吉里处理。
+        // The default game has no engine and its path is not a folder: it is
+        // treated as a KiriKiri game.
         assert_eq!(Scope::of(&Game::default()).collect(dir, false), files);
+        assert_eq!(
+            default_patterns(&Game::default()),
+            DEFAULT_PATTERNS,
+            "a KiriKiri game must not get the ONS entries"
+        );
 
         // 加上目录条目，空目录也在内。Directory entries added, empty ones
         // included.
@@ -1281,6 +1337,82 @@ mod tests {
             Scope::of(&Game::default())
                 .collect(&root.join("nowhere"), false)
                 .is_empty()
+        );
+    }
+
+    #[test]
+    fn ons_games_also_carry_their_global_files() {
+        let root = ScratchDir::new("sync-ons");
+        let dir = root.join("ons-game");
+        for rel in [
+            "arc.nsa",
+            "nscript.dat",
+            "save0.dat",
+            "save12.dat",
+            "gloval.sav",
+            "envdata",
+            "kidoku.dat",
+            "sav/save0.dat",
+            "envdata.bak",
+            "stdout.txt",
+        ] {
+            write(&dir.join(rel), "x");
+        }
+        let path = dir.to_string_lossy().into_owned();
+
+        // 引擎记在数据库里的 ONS 游戏：槽位存档照旧，再加上 envdata、kidoku.dat 和
+        // sav/；游戏数据和日志不在范围内。
+        //
+        // An ONS game with its engine recorded: the slots as before, plus
+        // envdata, kidoku.dat and sav/; game data and logs stay out.
+        let mut files = vec![
+            "envdata",
+            "gloval.sav",
+            "kidoku.dat",
+            "sav/save0.dat",
+            "save0.dat",
+            "save12.dat",
+        ];
+        files.sort();
+        let ons = Game {
+            path: path.clone(),
+            engine: GameEngine::Ons.as_i32(),
+            ..Default::default()
+        };
+        assert_eq!(Scope::of(&ons).collect(&dir, false), files);
+        assert_eq!(
+            default_patterns(&ons),
+            format!("{DEFAULT_PATTERNS},{ONS_PATTERNS}")
+        );
+
+        // 加入时没记引擎的旧条目：按目录里的标记判断，结果相同。
+        // An old entry without a recorded engine: told from the markers in
+        // the folder, with the same result.
+        let legacy = Game {
+            path: path.clone(),
+            ..Default::default()
+        };
+        assert_eq!(Scope::of(&legacy).collect(&dir, false), files);
+
+        // 自己设置了范围就只认它自己的。A custom scope is all that counts.
+        let custom = Game {
+            path,
+            engine: GameEngine::Ons.as_i32(),
+            save_patterns: "envdata".to_owned(),
+            ..Default::default()
+        };
+        assert_eq!(Scope::of(&custom).collect(&dir, false), ["envdata"]);
+
+        // 吉里吉里的游戏目录里即使有 envdata 也不算存档。
+        // In a KiriKiri game folder an envdata file is not a save.
+        let kiri = Game {
+            path: dir.to_string_lossy().into_owned(),
+            engine: GameEngine::Kiri.as_i32(),
+            ..Default::default()
+        };
+        assert_eq!(
+            Scope::of(&kiri).collect(&dir, false),
+            ["gloval.sav", "save0.dat", "save12.dat"]
         );
     }
 

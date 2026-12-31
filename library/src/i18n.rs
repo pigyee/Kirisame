@@ -388,6 +388,19 @@ fn lookup(key: &str) -> Option<(&'static str, &'static str)> {
         // 详情页还没有游玩记录时的一行说明。Shown on the detail page while
         // the game has no sessions.
         "no_sessions" => ("还没有游玩记录", "No sessions yet"),
+        // 详情页"存档范围"按钮的提示。Tooltip of the "Save scope" button on
+        // the detail page.
+        "save_patterns_hint" => (
+            "每行一个通配符，匹配游戏目录的顶层条目，不看大小写",
+            "One glob per line, matched against the top-level entries of the game folder, case-insensitively",
+        ),
+        // 同上，ONS 游戏：脚本用 savedir 指定的存档目录要自己加进来。The same
+        // for an ONS game: the save folder named by the script's savedir has
+        // to be added by hand.
+        "save_patterns_ons_hint" => (
+            "每行一个通配符，匹配游戏目录的顶层条目，不看大小写；脚本用 savedir 指定的存档目录要自己加进来",
+            "One glob per line, matched against the top-level entries of the game folder, case-insensitively; add the save folder named by the script's savedir yourself",
+        ),
         // 启动时发现有游戏的路径不存在：一个列出全部的模态对话框。
         // Shown at start-up when the path of a game is gone: one modal dialog
         // listing all of them.

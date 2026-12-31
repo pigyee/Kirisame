@@ -207,3 +207,76 @@ fn saves_round_trip_through_the_webdav_server() {
     let _ = dav.remove(&format!("{BASE}/g2"));
     let _ = dav.remove(BASE);
 }
+
+/// ONS 游戏的存档：槽位存档、全局旗标，以及 onsyuri 自己写的 envdata、kidoku.dat
+/// 和 sav/ 备份目录，都跟着一起同步；游戏脚本和归档不在范围内。
+///
+/// The saves of an ONS game: the slots, the global flags and the envdata,
+/// kidoku.dat and sav/ backup that onsyuri writes itself all travel together;
+/// the script and the archive stay out of the scope.
+#[test]
+fn ons_saves_round_trip_through_the_webdav_server() {
+    let server = TestServer::start();
+    fs::create_dir_all(&server.work).expect("create the work directory");
+    let dav = WebDavClient::new(&server.url, USER, PASSWORD);
+    let service = SyncService::with(Some(dav.clone()), BASE, server.work.join("sync-tmp"));
+    let db = Database::open_in_memory().expect("open the in-memory database");
+
+    let game_dir = server.work.join("ons-game");
+    let saves = [
+        ("save0.dat", "slot-zero"),
+        ("gloval.sav", "global-flags"),
+        ("envdata", "environment"),
+        ("kidoku.dat", "already-read"),
+        ("sav/save0.dat", "slot-zero-backup"),
+    ];
+    write(&game_dir.join("nscript.dat"), "-- the game script --");
+    write(&game_dir.join("arc.nsa"), "archive");
+    for (rel, content) in saves {
+        write(&game_dir.join(rel), content);
+    }
+    // 加入时没有记引擎（-1）：靠目录里的标记识别出是 ONS 游戏。
+    // Added without a recorded engine (-1): the markers in the folder make
+    // it an ONS game.
+    let game = Game {
+        id: 7,
+        path: game_dir.to_string_lossy().into_owned(),
+        name: "e2e-ons".to_owned(),
+        ..Default::default()
+    };
+
+    // ---- 上传：5 个存档文件，脚本和归档不在其中 ------------------------------
+    // Upload: 5 save files; the script and the archive are not among them.
+    assert_sync(
+        service.sync(&db, &game, Direction::Upload),
+        Direction::Upload,
+        5,
+    );
+
+    // ---- 下载：清掉本地存档，从压缩包恢复 -----------------------------------
+    // Download: wipe the local saves, restore from the archive.
+    for (rel, _) in saves {
+        fs::remove_file(game_dir.join(rel)).expect("remove the save");
+    }
+    assert_sync(
+        service.sync(&db, &game, Direction::Download),
+        Direction::Download,
+        5,
+    );
+    for (rel, wanted) in saves {
+        assert_eq!(
+            fs::read_to_string(game_dir.join(rel)).unwrap_or_else(|_| panic!("read {rel}")),
+            wanted,
+            "{rel}"
+        );
+    }
+    assert_eq!(
+        fs::read_to_string(game_dir.join("nscript.dat")).unwrap(),
+        "-- the game script --"
+    );
+
+    // 收尾：删掉远端的测试文件夹（尽力而为）。
+    // Tidy up: remove the remote test folder (best effort).
+    let _ = dav.remove(&format!("{BASE}/g7"));
+    let _ = dav.remove(BASE);
+}
