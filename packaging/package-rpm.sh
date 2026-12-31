@@ -47,12 +47,16 @@ Source0:        %{name}-%{version}.tar.gz
 BuildArch:      x86_64
 Requires:       glibc
 Requires:       libglvnd-glx
+Requires:       libglvnd-opengl
+Requires:       libglvnd-egl
+Requires:       libglvnd-gles
 
 %description
 Kirisame runs games made with the KiriKiri (T Visual Presenter) engine and
-ships a GTK4 game library front end with VNDB/TouchGal metadata, playtime
-statistics and WebDAV cloud saves.  The package carries its own runtime
-libraries under /usr/lib/kirisame and uses the host glibc and graphics stack.
+ships the onsyuri engine for ONScripter games and a GTK4 game library front
+end with VNDB metadata, playtime statistics and WebDAV cloud saves.  The
+package carries its own runtime libraries under /usr/lib/kirisame and uses
+the host glibc and graphics stack.
 
 %prep
 %setup -c

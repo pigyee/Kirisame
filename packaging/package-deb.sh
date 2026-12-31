@@ -4,7 +4,11 @@
 # package-appimage.sh.  The AppDir's usr/ tree is already self-contained
 # (engine, Resources, bundled shared libraries, launcher, desktop file, icon),
 # so the .deb installs the same runtime under /usr and only depends on the
-# host's glibc and OpenGL driver stack, exactly like the AppImage.
+# host's glibc and OpenGL driver stack, exactly like the AppImage.  What the
+# AppImage leaves to AppRun (the GTK front end's loader and schema variables)
+# becomes a small launcher script, and the bundled icon themes and GSettings
+# schemas move from usr/share into the runtime directory so that dpkg never
+# claims files owned by other packages.
 #
 #   ./packaging/package-appimage.sh && ./packaging/package-deb.sh
 #
@@ -81,6 +85,70 @@ PY
 # The AppDir layout is the install layout: /usr/bin/kirisame launcher ->
 # /usr/lib*/kirisame/kirisame with its private lib/ directory.
 [ -x "$stage/usr/bin/kirisame" ] || { echo 'launcher usr/bin/kirisame missing in AppDir' >&2; exit 1; }
+
+# The AppDir is private to the AppImage, so it may keep the GTK front end in
+# usr/bin and the bundled icon themes and GSettings schemas under usr/share.
+# Installed to /usr that layout breaks twice: the front end only finds the
+# bundled GTK stack through AppRun's variables, and the themes and schemas
+# claim files owned by hicolor-icon-theme, adwaita-icon-theme and libgtk-4-1
+# (including the system's compiled gschemas.compiled).  Keep the program and
+# its data inside Kirisame's runtime directory and install a launcher that
+# sets the same variables as AppRun.
+runtime_rel="$(cd "$stage/usr/bin" && echo ../lib*/kirisame)"
+[ -f "$stage/usr/bin/$runtime_rel/bundled-libraries.json" ] || {
+  echo "bundled libraries missing from AppDir: $runtime_rel" >&2; exit 1;
+}
+runtime="$stage/usr/bin/$runtime_rel"
+[ -x "$stage/usr/bin/kirisame-library" ] || { echo 'kirisame-library missing from the install tree' >&2; exit 1; }
+mv "$stage/usr/bin/kirisame-library" "$runtime/kirisame-library"
+cat > "$stage/usr/bin/kirisame-library" <<EOF
+#!/bin/sh
+# SPDX-License-Identifier: AGPL-3.0-only
+# Installed launcher for the GTK4 library front end.  The bundled GTK stack
+# finds its image loaders, schemas and icon theme relative to the private
+# runtime directory.  GIO modules are deliberately left to the system so that
+# gvfs and the other desktop modules stay available to the file chooser.
+script_dir=\$(CDPATH= cd -- "\$(dirname -- "\$0")" && pwd) || exit 1
+runtime_dir=\$(CDPATH= cd -- "\$script_dir/$runtime_rel" && pwd -P) || exit 1
+[ -f "\$runtime_dir/lib/pixbuf-loaders.cache" ] && export GDK_PIXBUF_MODULE_FILE="\$runtime_dir/lib/pixbuf-loaders.cache"
+export XDG_DATA_DIRS="\$runtime_dir/share:\${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
+exec "\$runtime_dir/kirisame-library" "\$@"
+EOF
+chmod 0755 "$stage/usr/bin/kirisame-library"
+data="$runtime/share"
+for theme in Adwaita hicolor; do
+  if [ -d "$stage/usr/share/icons/$theme" ]; then
+    mkdir -p "$data/icons"
+    mv "$stage/usr/share/icons/$theme" "$data/icons/$theme"
+  fi
+done
+# Kirisame's own icons (installed by CMake) stay where desktops look for them.
+for icon in kirisame-library.png kirisame.png; do
+  if [ -f "$data/icons/hicolor/256x256/apps/$icon" ]; then
+    mkdir -p "$stage/usr/share/icons/hicolor/256x256/apps"
+    mv "$data/icons/hicolor/256x256/apps/$icon" "$stage/usr/share/icons/hicolor/256x256/apps/"
+  fi
+done
+if [ -d "$stage/usr/share/glib-2.0/schemas" ]; then
+  mkdir -p "$data/glib-2.0"
+  mv "$stage/usr/share/glib-2.0/schemas" "$data/glib-2.0/schemas"
+  rmdir "$stage/usr/share/glib-2.0" 2>/dev/null || true
+fi
+# gdk-pixbuf follows only absolute module paths.  An installed package has a
+# fixed location, so the loader cache is written here with the installed
+# paths; the AppImage cannot ship one because its mount point changes.
+rm -f "$runtime/lib/pixbuf-loaders.cache"
+if [ -x "$runtime/lib/gdk-pixbuf-query-loaders" ]; then
+  modules=("$runtime"/lib/pixbuf-loaders/*.so)
+  if [ -e "${modules[0]}" ]; then
+    install_lib="/usr/$(cd "$stage/usr" && echo lib*/kirisame)/lib"
+    names=()
+    for module in "${modules[@]}"; do names+=("pixbuf-loaders/${module##*/}"); done
+    (cd "$runtime/lib" && env -u LD_LIBRARY_PATH LD_LIBRARY_PATH="$runtime/lib" \
+       ./gdk-pixbuf-query-loaders "${names[@]}") \
+      | sed -E "s|^\".*/lib/pixbuf-loaders/|\"$install_lib/pixbuf-loaders/|" > "$runtime/lib/pixbuf-loaders.cache"
+  fi
+fi
 find "$stage/usr" -type d -exec chmod 0755 {} +
 
 installed_kb="$(du -sk "$stage/usr" | cut -f1)"
@@ -92,14 +160,15 @@ Priority: optional
 Architecture: amd64
 Maintainer: $maintainer
 Installed-Size: $installed_kb
-Depends: libc6 (>= $glibc), libgl1
+Depends: libc6 (>= $glibc), libgl1, libopengl0, libegl1, libgles2
 Recommends: libgtk-3-0, xdg-desktop-portal
 Homepage: https://github.com/pigyee/Kirisame
 Description: KiriKiri2/KiriKiriZ visual novel player and library for Linux
  Kirisame runs games made with the KiriKiri (T Visual Presenter) engine.
  It reuses the Kirikiroid2 engine, TJS2, Cocos UI, sound, video and plugin
  code, with a GTK4 game library front end (VNDB metadata, playtime stats,
- WebDAV cloud saves).  The package carries its own runtime libraries under
+ WebDAV cloud saves), and ships the onsyuri engine for ONScripter (ONS)
+ games.  The package carries its own runtime libraries under
  /usr/lib/kirisame and uses the host glibc and graphics driver stack.
 EOF
 cat > "$stage/DEBIAN/postinst" <<'EOF'

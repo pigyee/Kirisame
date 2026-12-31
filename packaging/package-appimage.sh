@@ -47,6 +47,8 @@ library_bin="$APPDIR/usr/bin/kirisame-library"
 ons_roots=()
 if [ -x "$APPDIR/usr/bin/onsyuri" ]; then
   ons_roots=(--extra-root "$APPDIR/usr/bin/onsyuri")
+else
+  echo 'warning: onsyuri was not built; this package cannot run ONS games' >&2
 fi
 python3 "$ROOT/packaging/bundle-appimage-libs.py" "$runtime" \
   --appdir "$APPDIR" --extra-root "$library_bin" "${ons_roots[@]}" --gtk-app
@@ -62,8 +64,19 @@ appdir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd) || exit 1
 # runtime dir (the exact multiarch path varies).
 runtime_dir=$(dirname "$(find "$appdir/usr/lib" -name bundled-libraries.json 2>/dev/null | head -1)" 2>/dev/null)
 if [ -n "$runtime_dir" ]; then
-  export GDK_PIXBUF_MODULE_FILE="$runtime_dir/lib/pixbuf-loaders.cache"
-  export GIO_MODULE_DIR="$runtime_dir/lib/gio-modules"
+  # Only select what the bundle really carries: a variable naming a missing
+  # file would hide the host's own modules.
+  [ -d "$runtime_dir/lib/gio-modules" ] && export GIO_MODULE_DIR="$runtime_dir/lib/gio-modules"
+  # gdk-pixbuf follows only absolute module paths and the mount point changes
+  # on every start, so the loader cache is written here with the bundled tool.
+  if [ -x "$runtime_dir/lib/gdk-pixbuf-query-loaders" ]; then
+    gdk_cache="${XDG_RUNTIME_DIR:-/tmp}/kirisame-pixbuf-$(id -u).cache"
+    if env -u LD_LIBRARY_PATH "$runtime_dir/lib/gdk-pixbuf-query-loaders" "$runtime_dir"/lib/pixbuf-loaders/*.so > "$gdk_cache" 2>/dev/null; then
+      export GDK_PIXBUF_MODULE_FILE="$gdk_cache"
+    else
+      rm -f "$gdk_cache"
+    fi
+  fi
   if [ -f "$runtime_dir/lib/gtk4-immodules.cache" ]; then
     export GTK_IM_MODULE_FILE="$runtime_dir/lib/gtk4-immodules.cache"
   fi
@@ -88,7 +101,8 @@ mkdir -p "$APPDIR/usr/share/doc/kirisame/docs"
 cp "$ROOT"/docs/*.md "$APPDIR/usr/share/doc/kirisame/docs/"
 mkdir -p "$APPDIR/usr/share/doc/kirisame/tools"
 cp "$ROOT"/tools/xp3-* "$ROOT/tools/README.md" "$APPDIR/usr/share/doc/kirisame/tools/"
-for dir in "$ROOT/third_party/cocos2d-x" "$ROOT/third_party/unrar" "$ROOT/third_party/7zip" "$ROOT/third_party/ffmpeg-4.4.5-git"; do
+# onsyuri (GPL-2.0) ships its own license next to the AGPL ones.
+for dir in "$ROOT/third_party/cocos2d-x" "$ROOT/third_party/unrar" "$ROOT/third_party/7zip" "$ROOT/third_party/ffmpeg-4.4.5-git" "${KR2_THIRD_PARTY:-$ROOT/third_party}/onsyuri"; do
   [ -d "$dir" ] || continue
   dest="$APPDIR/usr/share/doc/kirisame/$(basename "$dir")"
   mkdir -p "$dest"

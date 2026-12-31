@@ -21,6 +21,7 @@
 
 - x86_64 Linux，推荐 Ubuntu 24.04 或更新的 Debian/Ubuntu 系发行版（游戏库前端 `kirisame-library` 需要 GTK 4.12 和 libadwaita 1.5，Ubuntu 22.04 的 GTK 4.6 / libadwaita 1.2 太旧）
 - CMake 3.13+、GCC（或 Clang）、Python 3、git、curl、tar、unzip、make、sha256sum
+- ONS 引擎（`onsyuri`）需要 `SDL2_ttf`、`SDL2_image`、`SDL2_mixer` 和 lua 的开发包；缺少时构建会打印警告并跳过 ONS 引擎，产物无法运行 ONS 游戏（细节见 [engine/ons/README.md](../engine/ons/README.md)）
 - 默认的 Rust 前端需要当前 stable Rust 和 Cargo。Debian/Ubuntu 的系统依赖脚本不安装 Rust 工具链；请单独通过 [rustup](https://rustup.rs/) 或其他方式安装，并确保 `cargo`、`rustc` 在 `PATH` 上。显式选择 C++ 回退时不需要 Rust 工具链。
 
 Debian/Ubuntu 可以用脚本一次装好所有依赖。脚本会通过 `apt-get` 修改系统软件包，执行前请先确认：
@@ -62,6 +63,8 @@ Debian/Ubuntu 可以用脚本一次装好所有依赖。脚本会通过 `apt-get
 | `KR2_WHOLE_ARCHIVE` | ON | 以 `--whole-archive` 链接引擎和插件，保留自注册的插件与解码器 |
 | `KR2_WRAP_MALLOC` | ON | 与 Android 版一样包装 `malloc` 等内存函数 |
 | `KR2_LIBRARY_IMPL` | rust | 游戏库前端的实现：`rust`（需要 Cargo）、`cpp`（C++ 回退）或 `off`（不构建前端） |
+| `KR2_WITH_ONSYURI` | ON | 构建捆绑的 ONS 引擎 `onsyuri`（需要 SDL2_ttf、SDL2_image、SDL2_mixer 和 lua 的开发包） |
+| `KR2_ONSYURI_REQUIRED` | OFF | 无法构建 `onsyuri` 时让配置阶段报错，而不是跳过；CI 打包时为 ON |
 | `KR2_PERMISSIVE` | ON | 放宽旧代码在新编译器上的部分诊断 |
 
 默认用 Cargo 构建 Rust 前端，产物仍在 `build/linux/bin/kirisame-library`，游戏库数据无需迁移。旧的 CMake 构建目录会保留原来的选项，建议改用新的 `BUILD_DIR`，或重新配置时传 `-DKR2_LIBRARY_IMPL=rust`。回退到 C++ 时传 `-DKR2_LIBRARY_IMPL=cpp`。
@@ -84,7 +87,7 @@ KR2_REQUIRE_DISPLAY=1 cmake --build build/library-only --target kirisame-library
 cmake --install build/linux --prefix /usr/local
 ```
 
-引擎及其私有运行库安装在 `lib/kirisame/` 下，`bin/` 中的 `kirisame` 是启动脚本，同时会安装桌面入口和图标。
+引擎及其私有运行库安装在 `lib/kirisame/` 下，`bin/` 中的 `kirisame` 是启动脚本，同时会安装桌面入口和图标；构建了 ONS 引擎时还会安装 `bin/onsyuri`。
 
 ## 打包
 
@@ -97,7 +100,7 @@ APPIMAGE_EXTRACT_AND_RUN=1 APPIMAGETOOL=/absolute/path/appimagetool-x86_64.AppIm
   ./packaging/package-appimage.sh
 ```
 
-产物是 `dist/kirisame-x86_64.AppImage` 和 `dist/SHA256SUMS`。AppImage 内包含引擎、界面资源、CJK 字体、光标、FFmpeg、FMOD 以及自动收集的运行库，使用主机的 glibc 和显卡驱动，不包含任何游戏。最低 glibc 版本与构建环境一致，需要支持较旧发行版时请在对应的旧环境中构建。
+产物是 `dist/kirisame-x86_64.AppImage` 和 `dist/SHA256SUMS`。AppImage 内包含引擎、ONS 引擎（`usr/bin/onsyuri`）、界面资源、CJK 字体、光标、FFmpeg、FMOD 以及自动收集的运行库，使用主机的 glibc 和显卡驱动，不包含任何游戏。`bundle-appimage-libs.py` 会给 `usr/bin/` 下的程序写入指向运行库目录的 RUNPATH，并用 `ldd` 复核每个依赖都解析到包内或主机的 glibc/图形驱动库，再继续打包。捆绑的 GTK 图片加载器（gdk-pixbuf）缓存由 AppRun 在每次启动时用包内的 `gdk-pixbuf-query-loaders` 生成：gdk-pixbuf 只认绝对路径，而 AppImage 的挂载点每次都不同。最低 glibc 版本与构建环境一致，需要支持较旧发行版时请在对应的旧环境中构建。
 
 打包前会检查字体的 CJK/拉丁字形、光标、编译后的界面布局和运行库是否齐全。输出目录可以用 `KR2_PACKAGE_DIR` 修改，已有构建目录用 `BUILD_DIR` 指定。打包脚本不会覆盖已存在的 AppDir，重复打包时请换一个输出目录或先清理 `dist/`。
 
@@ -109,7 +112,9 @@ APPIMAGE_EXTRACT_AND_RUN=1 APPIMAGETOOL=/absolute/path/appimagetool-x86_64.AppIm
 ./packaging/package-deb.sh
 ```
 
-它会复用同一个 AppDir，生成 `dist/kirisame_<版本>_amd64.deb`。安装包自带运行库，只依赖主机的 glibc 和 `libgl1`。可以用 `KR2_DEB_VERSION` 和 `KR2_DEB_MAINTAINER` 覆盖版本号和维护者信息。
+它会复用同一个 AppDir，生成 `dist/kirisame_<版本>_amd64.deb`。安装包自带大部分运行库，glibc 和 OpenGL 驱动库使用系统版本（`libgl1`、`libopengl0`、`libegl1`、`libgles2`）。可以用 `KR2_DEB_VERSION` 和 `KR2_DEB_MAINTAINER` 覆盖版本号和维护者信息。
+
+AppDir 的布局是为 AppImage 的私有目录准备的，装进 `/usr` 时脚本会做两处调整：GTK 前端本体移到 `/usr/lib/kirisame/kirisame-library`，`/usr/bin/kirisame-library` 变成启动脚本，像 AppRun 一样设置捆绑 GTK 所需的加载器、GSettings 和图标主题路径；捆绑的 `Adwaita`/`hicolor` 图标主题和 GSettings schema（含编译缓存）从 `usr/share` 移到 `/usr/lib/kirisame/share/`，否则 dpkg 会因为覆盖 `hicolor-icon-theme`、`adwaita-icon-theme`、`libgtk-4-1` 的文件而拒绝安装。`/usr/share` 下只保留 Kirisame 自己的桌面入口和图标。图片加载器缓存在打包时按安装路径（`/usr/lib/kirisame/lib/pixbuf-loaders.cache`）重新生成。
 
 发行版的版权声明保存在 `usr/share/doc/kirisame/distro/<包名>/copyright`，不会占用系统软件包的文档路径。`package-deb.sh` 也会在打包暂存目录中迁移旧 AppDir 的版权声明，保留原 AppDir 不变。需要修复已有发布包时，可以解包后重新打包，无须重新编译引擎：
 
@@ -124,7 +129,7 @@ KR2_PACKAGE_DIR="$PWD/repaired-release" KR2_DEB_VERSION=1.3.9-1 \
 
 ## 测试
 
-打包回归测试不需要构建引擎，会检查版权声明的位置，并在临时根目录中用 dpkg 解包，验证已安装的系统包文件不会被覆盖：
+打包回归测试不需要构建引擎：用临时编译的小程序验证 `usr/bin` 下的程序只从包内加载运行库，检查版权声明和 GTK 资源的位置，并在临时根目录中用 dpkg 解包，验证已安装的系统包文件不会被覆盖：
 
 ```sh
 python3 tests/linux/packaging_regressions.py
@@ -166,9 +171,9 @@ python3 scripts/linux/gui-smoke.py --engine build/linux/bin/kirisame \
 
 ## 持续集成
 
-`.github/workflows/build.yml` 在每次推送分支和拉取请求时运行组件测试、完整打包和 Rust 前端检查；它也声明了 `workflow_call`，供发版工作流复用。Rust job 在 Ubuntu 24.04 上安装 GTK4/libadwaita 和 `gtk4-broadwayd`，运行 `fmt`、`clippy`、单元/集成测试和公开/私有 rustdoc。UI 集成测试设 `KR2_REQUIRE_DISPLAY=1`，没有无头显示时直接失败，避免 CI 假通过。
+`.github/workflows/build.yml` 在每次推送分支和拉取请求时运行组件测试、完整打包和 Rust 前端检查；它也声明了 `workflow_call`，供发版工作流复用。打包 job 以 `-DKR2_ONSYURI_REQUIRED=ON` 构建，并在打包后校验 AppDir 和 `.deb` 里都有 KiriKiri 引擎和 ONS 引擎 `onsyuri`，缺任何一个都会失败。Rust job 在 Ubuntu 24.04 上安装 GTK4/libadwaita 和 `gtk4-broadwayd`，运行 `fmt`、`clippy`、单元/集成测试和公开/私有 rustdoc。UI 集成测试设 `KR2_REQUIRE_DISPLAY=1`，没有无头显示时直接失败，避免 CI 假通过。
 
-The Build workflow runs component tests, the full package build and Rust frontend checks on branch pushes and pull requests. It also exposes `workflow_call` for the release workflow. The Rust job uses Ubuntu 24.04 with GTK4/libadwaita and `gtk4-broadwayd`, then runs fmt, clippy, unit/integration tests and public/private rustdoc. UI integration tests set `KR2_REQUIRE_DISPLAY=1`, so a missing headless display fails rather than silently passing.
+The Build workflow runs component tests, the full package build and Rust frontend checks on branch pushes and pull requests. It also exposes `workflow_call` for the release workflow. The package job builds with `-DKR2_ONSYURI_REQUIRED=ON` and, after packaging, verifies that both the AppDir and the `.deb` contain the KiriKiri engine and the ONS engine `onsyuri`. The Rust job uses Ubuntu 24.04 with GTK4/libadwaita and `gtk4-broadwayd`, then runs fmt, clippy, unit/integration tests and public/private rustdoc. UI integration tests set `KR2_REQUIRE_DISPLAY=1`, so a missing headless display fails rather than silently passing.
 
 ### Flatpak CI（手动触发）
 

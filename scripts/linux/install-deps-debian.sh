@@ -16,6 +16,9 @@ pkgs=(build-essential cmake ninja-build pkg-config python3 git curl unzip bzip2 
   libsdl2-dev libopenal-dev libvorbis-dev libogg-dev libopus-dev libopusfile-dev libonig-dev
   libarchive-dev liblz4-dev libopencv-dev libturbojpeg0-dev libwebp-dev zlib1g-dev libbz2-dev
   libavformat-dev libavcodec-dev libavutil-dev libswscale-dev libswresample-dev libavfilter-dev
+  # onsyuri (ONS engine, engine/ons/CMakeLists.txt). Debian names its Lua
+  # liblua5.4; FindLua finds that name and the CMake file maps it to upstream's `lua`.
+  libsdl2-ttf-dev libsdl2-image-dev libsdl2-mixer-dev liblua5.4-dev
   fonts-noto-cjk fonts-droid-fallback xvfb mesa-utils libxtst6
   # kirisame-library (GTK4 game library front end)
   libgtk-4-dev libadwaita-1-dev libxml2-dev rapidjson-dev

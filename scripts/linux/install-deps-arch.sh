@@ -14,6 +14,8 @@ pkgs=(
   libx11 libglu glew libxi libzip libpng curl fontconfig sqlite
   # Kirikiroid2 core
   sdl2 openal libvorbis libogg opus libopusfile oniguruma
+  # onsyuri (ONS engine, engine/ons/CMakeLists.txt); Arch's lua package has liblua.so
+  sdl2_ttf sdl2_image sdl2_mixer lua
   libarchive lz4 opencv libjpeg-turbo libwebp zlib bzip2 freetype2
   # kirisame-library (GTK4 front end)
   gtk4 libadwaita libxml2 rapidjson
