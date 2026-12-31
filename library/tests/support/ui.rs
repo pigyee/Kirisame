@@ -365,6 +365,14 @@ pub fn wait_for_frame(widget: &gtk::Widget) {
 /// cannot tell whether the dialog is open; a mapped descendant below the host
 /// can.
 pub fn wait_dialog(dialog: &adw::AlertDialog) {
+    wait_open(dialog.upcast_ref());
+}
+
+/// 等任意 `AdwDialog`（例如"关于"对话框）真的打开，判断方法同 [`wait_dialog`]。
+///
+/// Waits until any `AdwDialog` (the About dialog, for instance) is really
+/// open; judged the same way as [`wait_dialog`].
+pub fn wait_open(dialog: &adw::Dialog) {
     let widget = dialog.upcast_ref::<gtk::Widget>();
     pump_until("the dialog opens", Duration::from_secs(15), || {
         mapped_count(widget) > 3

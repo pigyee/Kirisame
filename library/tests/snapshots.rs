@@ -613,6 +613,14 @@ fn pages_and_dialogs_draw_offscreen() {
         dialog.close();
         pump(50);
 
+        // "关于"对话框：版本、许可证和致谢。The About dialog: version,
+        // licence and credits.
+        let about = window.show_about_dialog();
+        support::wait_open(about.upcast_ref());
+        dialog_shot(&whole, &plain, "dialog-about");
+        about.close();
+        pump(50);
+
         // ---- 统计页、设置页、详情页 ------------------------------------------
         // Stats page, settings page, detail page.
         // 每一页都是刚显示出来的，画之前各等一帧让它们带上样式。

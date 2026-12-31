@@ -388,6 +388,13 @@ fn lookup(key: &str) -> Option<(&'static str, &'static str)> {
         // 详情页还没有游玩记录时的一行说明。Shown on the detail page while
         // the game has no sessions.
         "no_sessions" => ("还没有游玩记录", "No sessions yet"),
+        // 侧栏标题栏"关于"按钮的提示，也是对话框的名字。Tooltip of the About
+        // button in the sidebar's header bar, and the dialog's name.
+        "about" => ("关于", "About"),
+        // "关于"对话框里致谢分组的名字。Names of the credit sections in the
+        // About dialog.
+        "about_credits_engine" => ("引擎", "Engines"),
+        "about_credits_ui" => ("界面与库", "Interface and libraries"),
         // 详情页"存档范围"按钮的提示。Tooltip of the "Save scope" button on
         // the detail page.
         "save_patterns_hint" => (

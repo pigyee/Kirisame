@@ -219,6 +219,10 @@ mod imp {
         pub nav_stats_label: TemplateChild<gtk::Label>,
         #[template_child]
         pub nav_settings_label: TemplateChild<gtk::Label>,
+        /// 侧栏标题栏右侧的"关于"按钮。The About button at the right of the
+        /// sidebar's header bar.
+        #[template_child]
+        pub about_button: TemplateChild<gtk::Button>,
         /// 三个主页面，按侧栏的三项排列。
         /// The three main pages, in the order of the sidebar entries.
         #[template_child]
@@ -243,6 +247,10 @@ mod imp {
         /// The "narrow window" breakpoint, attached to the window; every
         /// detail page registers its two properties with it when created.
         pub narrow: RefCell<Option<adw::Breakpoint>>,
+        /// 正开着的"关于"对话框；关掉时清空，所以一次只会有一个。
+        /// The About dialog that is open; cleared when it closes, so there is
+        /// never more than one.
+        pub about: RefCell<Option<adw::AboutDialog>>,
     }
 
     impl Default for AppWindow {
@@ -256,6 +264,7 @@ mod imp {
                 nav_library_label: Default::default(),
                 nav_stats_label: Default::default(),
                 nav_settings_label: Default::default(),
+                about_button: Default::default(),
                 library_page: Default::default(),
                 stats_page: Default::default(),
                 settings_page: Default::default(),
@@ -263,6 +272,7 @@ mod imp {
                 covers: CoverCache::default(),
                 refreshing: Cell::new(false),
                 narrow: RefCell::new(None),
+                about: RefCell::new(None),
             }
         }
     }
@@ -308,6 +318,14 @@ mod imp {
             self.nav_library_label.set_label(&tr("nav_library"));
             self.nav_stats_label.set_label(&tr("nav_stats"));
             self.nav_settings_label.set_label(&tr("nav_settings"));
+            self.about_button.set_tooltip_text(Some(&tr("about")));
+            self.about_button.connect_clicked(glib::clone!(
+                #[weak]
+                obj,
+                move |_| {
+                    obj.show_about_dialog();
+                }
+            ));
 
             // 计时器：游戏进程退出时回到这里收尾（弱引用，不会形成循环）。
             // Tracker: a game process exiting comes back here (weakly, so no
@@ -1335,6 +1353,60 @@ impl AppWindow {
                 }
             }
         });
+        dialog
+    }
+
+    /// "关于"对话框：版本、许可证、上游项目和反馈入口。返回对话框供测试检查。
+    ///
+    /// The About dialog: version, licence, the upstream projects and where to
+    /// report problems. The dialog is returned so tests can inspect it.
+    pub fn show_about_dialog(&self) -> adw::AboutDialog {
+        // 已经开着就只把它提到前面，不叠第二个。
+        // Already open: bring it to the front instead of stacking another.
+        let imp = self.imp();
+        if let Some(dialog) = imp.about.borrow().as_ref() {
+            dialog.present(Some(self));
+            return dialog.clone();
+        }
+        const WEBSITE: &str = "https://github.com/pigyee/Kirisame";
+        const ISSUES: &str = "https://github.com/pigyee/Kirisame/issues";
+        const KIRIKINUX2: &str = "https://github.com/Comet387/Kirikinux2";
+        const ONSCRIPTER_YURI: &str = "https://github.com/YuriSizuku/OnscripterYuri";
+        // 致谢按项目的正式名字列出，不翻译。The credits name the projects as
+        // they are known and are not translated.
+        const ENGINE_CREDITS: &[&str] = &[
+            "KiriKiri2 / TJS2 — W.Dee",
+            "Kirikiroid2 — zeas2",
+            "Kirikinux2 (the engine's Linux port) — Comet387",
+            "OnscripterYuri — YuriSizuku",
+            "ONScripter — Ogapee",
+        ];
+        const LIBRARY_CREDITS: &[&str] = &[
+            "cocos2d-x — Chukong Technologies",
+            "GTK 4 and libadwaita — GNOME",
+        ];
+
+        let dialog = adw::AboutDialog::builder()
+            .application_name(tr("app_title"))
+            .application_icon("kirisame-library")
+            .developer_name("pigyee")
+            .version(env!("CARGO_PKG_VERSION"))
+            .license_type(gtk::License::Agpl30)
+            .website(WEBSITE)
+            .issue_url(ISSUES)
+            .build();
+        dialog.add_credit_section(Some(&tr("about_credits_engine")), ENGINE_CREDITS);
+        dialog.add_credit_section(Some(&tr("about_credits_ui")), LIBRARY_CREDITS);
+        dialog.add_link("Kirikinux2", KIRIKINUX2);
+        dialog.add_link("OnscripterYuri", ONSCRIPTER_YURI);
+        let this = self.clone();
+        dialog.connect_closed(glib::clone!(
+            #[weak]
+            this,
+            move |_| *this.imp().about.borrow_mut() = None
+        ));
+        *imp.about.borrow_mut() = Some(dialog.clone());
+        dialog.present(Some(self));
         dialog
     }
 

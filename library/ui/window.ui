@@ -6,7 +6,7 @@
   结构与 C++ 版 AppWindow::create 相同：
     AdwApplicationWindow
       AdwOverlaySplitView                 窗口变窄时侧栏浮在内容上方 / the sidebar floats over the content on narrow windows
-        侧栏 sidebar: GtkBox [ AdwHeaderBar（标题 / title）, GtkListBox（三项导航 / three entries）]
+        侧栏 sidebar: GtkBox [ AdwHeaderBar（标题、"关于"按钮 / title, About button）, GtkListBox（三项导航 / three entries）]
         内容 content: AdwToastOverlay > AdwNavigationView > AdwNavigationPage > GtkStack（三个主页面 / the three main pages）
       详情页（Kr2DetailPage）由 window.rs 推到导航栈上 / detail pages (Kr2DetailPage) are pushed onto the navigation stack by window.rs
 
@@ -45,6 +45,16 @@
                     <property name="label">Kirisame</property>
                   </object>
                 </property>
+                <child type="end">
+                  <!-- "关于"对话框：版本、许可证和上游项目。The About dialog: version, licence and upstream projects. -->
+                  <object class="GtkButton" id="about_button">
+                    <property name="icon-name">help-about-symbolic</property>
+                    <property name="tooltip-text">about</property>
+                    <style>
+                      <class name="flat"/>
+                    </style>
+                  </object>
+                </child>
               </object>
             </child>
             <child>

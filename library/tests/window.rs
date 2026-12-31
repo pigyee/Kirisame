@@ -17,6 +17,7 @@ use std::time::Duration;
 
 use adw::prelude::*;
 
+use kirisame_library::i18n::tr;
 use kirisame_library::meta::MetaEntry;
 use kirisame_library::model::Game;
 use kirisame_library::ui::add_game_dialog::AddGameDialog;
@@ -300,5 +301,44 @@ fn window_and_pages_build_from_their_templates() {
             || all_ids.iter().all(|id| !game_exists(*id)),
         );
         assert!(window.selected_game_ids().is_empty());
+
+        // ---- 侧栏标题栏的"关于"按钮 -----------------------------------------
+        // The About button in the sidebar's header bar.
+        // 对话框里的名字、版本、许可证和链接都要对，而且一次只开一个。
+        // The name, version, licence and links in the dialog have to be the
+        // right ones, and only one dialog opens at a time.
+        let button = find_all(&root, "GtkButton")
+            .into_iter()
+            .find(|button| {
+                button.downcast_ref::<gtk::Button>().is_some_and(|button| {
+                    button.icon_name().as_deref() == Some("help-about-symbolic")
+                })
+            })
+            .expect("the About button in the sidebar's header bar")
+            .downcast::<gtk::Button>()
+            .unwrap();
+        assert_eq!(button.tooltip_text().as_deref(), Some(tr("about").as_str()));
+        button.emit_clicked();
+        pump_until("the About dialog appears", Duration::from_secs(10), || {
+            find(&root, "AdwAboutDialog").is_some()
+        });
+        let about = find(&root, "AdwAboutDialog")
+            .unwrap()
+            .downcast::<adw::AboutDialog>()
+            .unwrap();
+        wait_open(about.upcast_ref());
+        pump(100);
+        assert_eq!(about.application_name(), tr("app_title"));
+        assert_eq!(about.version(), env!("CARGO_PKG_VERSION"));
+        assert_eq!(about.license_type(), gtk::License::Agpl30);
+        assert_eq!(about.developer_name(), "pigyee");
+        assert_eq!(about.website(), "https://github.com/pigyee/Kirisame");
+        assert_eq!(
+            about.issue_url(),
+            "https://github.com/pigyee/Kirisame/issues"
+        );
+        button.emit_clicked();
+        pump(150);
+        assert_eq!(find_all(&root, "AdwAboutDialog").len(), 1);
     });
 }
