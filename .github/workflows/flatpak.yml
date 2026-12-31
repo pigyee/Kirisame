@@ -1,0 +1,106 @@
+name: Flatpak
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  flatpak:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      MANIFEST: packaging/flatpak/io.github.pigyee.Kirisame.yml
+      APP_ID: io.github.pigyee.Kirisame
+      APP_BRANCH: stable
+      ARCH: x86_64
+      RUNTIME_REPO: https://dl.flathub.org/repo/flathub.flatpakrepo
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install manifest parser
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y python3-yaml
+      - name: Check the local Flatpak manifest
+        run: |
+          /usr/bin/python3 -I - <<'PY'
+          import os
+          from pathlib import Path
+          import re
+          import sys
+
+          import yaml
+
+          root = Path.cwd().resolve()
+          manifest = root / os.environ['MANIFEST']
+          with manifest.open() as stream:
+              data = yaml.safe_load(stream)
+
+          errors = []
+          if data.get('app-id') != os.environ['APP_ID']:
+              errors.append('Unexpected Flatpak application ID.')
+          if data.get('branch', os.environ['APP_BRANCH']) != os.environ['APP_BRANCH']:
+              errors.append('The local manifest and workflow must export the same branch.')
+          if data.get('runtime') != 'org.kde.Platform' or data.get('sdk') != 'org.kde.Sdk' or not data.get('runtime-version'):
+              errors.append('The local manifest must declare the KDE Platform, SDK and runtime version.')
+
+          module = next((item for item in data.get('modules', [])
+                         if isinstance(item, dict) and item.get('name') == 'kirisame'), {})
+          if not any(source.get('type') == 'dir'
+                     and (manifest.parent / source['path']).resolve() == root
+                     for source in module.get('sources', []) if isinstance(source, dict) and 'path' in source):
+              errors.append('The kirisame module must use the current checkout as its directory source.')
+
+          metainfo = f'{os.environ["APP_ID"]}.metainfo.xml'
+          commands = '\n'.join(module.get('build-commands', []))
+          if f'packaging/flatpak/{metainfo}' not in commands or not (manifest.parent / metainfo).is_file():
+              errors.append('The kirisame module must install the metainfo from its current packaging/flatpak location.')
+          if 'org.freedesktop.Sdk.Extension.rust-stable' not in data.get('sdk-extensions', []):
+              errors.append('The local manifest must declare the Rust SDK extension for the default Rust frontend.')
+          if re.search(r'-DKR2_LIBRARY_IMPL=(?:cpp|off)\b', commands):
+              errors.append('The Flatpak bundle must build the Rust frontend, not cpp or off.')
+
+          if errors:
+              sys.exit(f'{manifest.relative_to(root)} needs maintainer updates:\n- ' + '\n- '.join(errors))
+          version = re.search(r'^project\(kirisame VERSION (\d+\.\d+\.\d+)\s',
+                              (root / 'CMakeLists.txt').read_text(), re.M)
+          if not version:
+              sys.exit('Could not determine the Kirisame project version.')
+          with open(os.environ['GITHUB_ENV'], 'a') as env:
+              print(f'KIRISAME_VERSION={version[1]}', file=env)
+          PY
+      - name: Install Flatpak tooling
+        run: |
+          sudo apt-get install -y flatpak flatpak-builder
+          flatpak remote-add --user --if-not-exists flathub "$RUNTIME_REPO"
+      - name: Build Flatpak and export the bundle
+        run: |
+          work="$RUNNER_TEMP/kirisame-flatpak"
+          mkdir -p "$work/artifacts"
+          flatpak-builder --user --arch="$ARCH" --install-deps-from=flathub \
+            --disable-rofiles-fuse --state-dir="$work/state" --repo="$work/repo" \
+            --default-branch="$APP_BRANCH" "$work/app" "$MANIFEST"
+          bundle="$work/artifacts/kirisame-$KIRISAME_VERSION-$ARCH.flatpak"
+          flatpak build-bundle --arch="$ARCH" --runtime-repo="$RUNTIME_REPO" \
+            "$work/repo" "$bundle" "$APP_ID" "$APP_BRANCH"
+      - name: Verify the exported bundle
+        run: |
+          cd "$RUNNER_TEMP/kirisame-flatpak/artifacts"
+          bundle="kirisame-$KIRISAME_VERSION-$ARCH.flatpak"
+          flatpak install --user --noninteractive --bundle "./$bundle"
+          test "$(flatpak info --user --show-ref "$APP_ID" "$APP_BRANCH")" = "app/$APP_ID/$ARCH/$APP_BRANCH"
+          app_dir=$(flatpak info --user --show-location "$APP_ID" "$APP_BRANCH")
+          binary="$app_dir/files/bin/kirisame-library"
+          test -x "$binary"
+          # Check for the Rust frontend's startup diagnostic in the shipped binary.
+          grep -aFq 'Kirisame-Library: cannot initialize libadwaita' "$binary"
+          sha256sum "$bundle" > SHA256SUMS
+      - name: Upload Flatpak bundle
+        uses: actions/upload-artifact@v4
+        with:
+          name: kirisame-flatpak-x86_64
+          path: ${{ runner.temp }}/kirisame-flatpak/artifacts/
+          if-no-files-found: error

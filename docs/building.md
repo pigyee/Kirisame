@@ -170,6 +170,12 @@ python3 scripts/linux/gui-smoke.py --engine build/linux/bin/kirisame \
 
 The Build workflow runs component tests, the full package build and Rust frontend checks on branch pushes and pull requests. It also exposes `workflow_call` for the release workflow. The Rust job uses Ubuntu 24.04 with GTK4/libadwaita and `gtk4-broadwayd`, then runs fmt, clippy, unit/integration tests and public/private rustdoc. UI integration tests set `KR2_REQUIRE_DISPLAY=1`, so a missing headless display fails rather than silently passing.
 
+### Flatpak CI（手动触发）
+
+在 GitHub Actions 的 **Flatpak → Run workflow** 中选择要构建的分支。这个工作流独立于 Build 和 Release，只读取本地打包清单 `packaging/flatpak/io.github.pigyee.Kirisame.yml`，不构建 Flathub 提交用的清单。成功后，在该次运行的 **Artifacts** 下载 `kirisame-flatpak-x86_64`，其中包含 `kirisame-<项目版本>-x86_64.flatpak` 和 `SHA256SUMS`。CI 会先安装 bundle 验证应用 ID、架构和 Rust 游戏库前端，不自动上传到 Release 或发布到 Flathub。
+
+**当前前置条件：**维护者需要先手工更新本地清单：源码目录应指向当前仓库，metainfo 应从 `packaging/flatpak/` 安装，KDE SDK 要能使用匹配的 Rust SDK 扩展和 Cargo，并能在构建沙箱内取得锁定的 Cargo 和引擎依赖。条件不满足时，工作流会在检查或构建阶段失败，不产出 bundle。
+
 ### 草稿 Release / Draft releases
 
 `.github/workflows/release.yml` 只在 `v*` 标签上运行（也可以手工选择已有标签重试）。它先检查标签是否匹配 `CMakeLists.txt` 的项目版本，再调用整个 Build workflow；Build 通过后将 AppImage 和 `.deb` 放进 **Draft Release**。它不会自动 Publish：发布说明、预发行标记以及 pacman/Flatpak 等额外资产由维护者在 GitHub 网页中补齐后手动 Publish。带 `-rc1`、`-beta2` 等后缀的标签会自动标为 pre-release。若同标签已有 Draft，只替换构建资产；若已是公开 Release，流程拒绝覆盖。
